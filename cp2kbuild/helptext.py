@@ -2337,8 +2337,13 @@ HELP: dict[str, Help] = {
         "`&MO_CUBES NHOMO` / `NLUMO`：**围绕 HOMO-LUMO 间隙各取几条轨道**。\n"
         "• `NHOMO 1`（默认）+ `NLUMO 0` → 只有 HOMO；\n"
         "• `NHOMO 1` + `NLUMO 1` → HOMO 和 LUMO（最常用的一对）；\n"
-        "• 想看清楚一个带/一组简并轨道，可以给 2–3。\n"
-        "每条轨道一个文件，数量越多写得越慢。\n"
+        "• 想看清楚一个带/一组简并轨道，可以给 2–3；\n"
+        "• **`-1` = 全部**（手册原文 \"(-1=all)\"）：`NHOMO -1` 写全部占据轨道，"
+        "`NLUMO -1` 写全部空轨道。界面里把数字框往下拨到 `全部` 就是它。\n"
+        "`NLUMO -1` 在 OT 路线下由 CP2K 收敛后用 OT 特征值求解器生成空轨道；"
+        "对角化路线要够多的 `ADDED_MOS`（工具看到要空轨道会自动加默认值）。\n"
+        "每条轨道一个文件，数量越多写得越慢、占的磁盘越多（全空轨道在中等体系"
+        "就能上 GB）。\n"
         "（`HOMO_LIST` 那种按编号点名的高级用法不在界面上，"
         "需要时直接改生成的输入。）",
         section="FORCE_EVAL/DFT/PRINT/MO_CUBES", keyword="NLUMO"),
@@ -2354,6 +2359,10 @@ HELP: dict[str, Help] = {
     "pdos_nlumo": Help(
         "PDOS 里额外算多少个空轨道（NLUMO）。\n"
         "想看导带底就得给够，一般 20–50；给太少导带是空的。\n"
+        "• `0`（默认，不写这个关键字）= 不算空轨道；\n"
+        "• **`-1` = 全部可用的空轨道**（手册 / 源码: `Number of unoccupied "
+        "orbitals to include in the DOS/PDOS (-1=all)`）；\n"
+        "• `N` = 前 N 条空轨道。\n"
         "位置随版本变：2026.2 起在 &PRINT &DOS 下，2025.1 在 &PRINT &PDOS 下。",
         "FORCE_EVAL/DFT/PRINT/DOS", "NLUMO"),
     "pdos_ldos": Help(

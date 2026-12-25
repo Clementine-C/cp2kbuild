@@ -1676,6 +1676,14 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
             print_density_cube=True, density_cube_stride="2 2 2"),
          ["&MO_CUBES ON", "NHOMO 1", "NLUMO 1", "STRIDE 1 1 1",
           "&TOT_DENSITY_CUBE ON"]),
+        # -1 = all (manual: "(-1=all)"); the tool used to clamp the GUIs to 0
+        ("轨道立方体：NHOMO/NLUMO -1 = 全部", dict(
+            task="energy", structure=silicon, print_mo_cubes=True,
+            mo_cubes_nhomo=-1, mo_cubes_nlumo=-1),
+         ["&MO_CUBES ON", "NHOMO -1", "NLUMO -1"]),
+        ("PDOS：NLUMO -1 = 全部空轨道", dict(
+            task="pdos", structure=silicon, pdos_nlumo=-1),
+         ["NLUMO -1"]),
         ("固定原子（GEO_OPT）", dict(
             task="geo_opt", structure=silicon, fixed_atoms="1..4",
             fixed_atoms_components="Z"),
@@ -1790,6 +1798,18 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         else:
             print(f"  ok   {label}：参数写进去了，校验 0 error"
                   f"（{len(text.splitlines())} 行）")
+
+    # 对角化路线 + 轨道立方体要空轨道（NLUMO != 0，-1 也算）：没有 ADDED_MOS 就
+    # 没有空轨道可写，所以和 Molden 一样按需要自动补
+    cube_spec = Spec(task="energy", structure=silicon, scf="DIAGONALIZATION",
+                     print_mo_cubes=True, mo_cubes_nlumo=-1)
+    cube_text = render_document(build(cube_spec, index).sections, title="t",
+                                notes=[])
+    if "ADDED_MOS" in cube_text and "NLUMO -1" in cube_text:
+        print("  ok   对角化路线 + &MO_CUBES NLUMO -1：自动补了 ADDED_MOS")
+    else:
+        failures += 1
+        print("  FAIL 对角化路线 + &MO_CUBES NLUMO -1 没补 ADDED_MOS（不会写出空轨道立方体）")
 
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,

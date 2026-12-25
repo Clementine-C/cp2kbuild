@@ -876,9 +876,11 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--mo-cubes", action="store_true",
                         help="&DFT/&PRINT/&MO_CUBES: write orbital cubes")
     parser.add_argument("--mo-cubes-nhomo", type=int, default=1,
-                        help="&MO_CUBES NHOMO (default 1 = the HOMO)")
+                        help="&MO_CUBES NHOMO (default 1 = the HOMO; -1 = all "
+                             "occupied orbitals)")
     parser.add_argument("--mo-cubes-nlumo", type=int, default=0,
-                        help="&MO_CUBES NLUMO (default 0; 1 adds the LUMO)")
+                        help="&MO_CUBES NLUMO (default 0; 1 adds the LUMO; "
+                             "-1 = all unoccupied orbitals)")
     parser.add_argument("--mo-cubes-stride", default=None, metavar="N N N",
                         help="&MO_CUBES STRIDE (CP2K default 2 2 2; 1 1 1 is the "
                              "full grid)")
@@ -903,7 +905,9 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--pdos-ldos", action="append", default=[],
                         metavar="LIST",
                         help="PDOS: &LDOS LIST, e.g. --pdos-ldos '1 2 3'")
-    parser.add_argument("--pdos-nlumo", type=int, default=None)
+    parser.add_argument("--pdos-nlumo", type=int, default=None,
+                        help="&PRINT/&DOS NLUMO: unoccupied orbitals for the "
+                             "DOS/PDOS (-1 = all available)")
     parser.add_argument("--pdos-broaden", type=float, default=None,
                         help="DOS/PDOS broadening FWHM in eV (CP2K 2026.2 &CURVE)")
     parser.add_argument("--pdos-broaden-type", default="GAUSSIAN",

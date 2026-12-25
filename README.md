@@ -322,8 +322,12 @@ GUI 上是「2. 任务与参数」里的「写分子轨道（&MO_MOLDEN）」，
 - **带 k 点的计算不写 Molden 文件**：CP2K 在 `qs_scf_post_gpw.F` 里直接
   `IF (.NOT. do_kpoints)`，不报错、不警告，文件就是不出现——校验器会给
   `molden-with-kpoints` 警告。想看轨道请用 Γ 点的分子/团簇模型。
-- **`NLUMO > 0` 需要空轨道**：OT 路线在 SCF 后自己生成；对角化路线要有 `ADDED_MOS`
+- **`NLUMO != 0` 需要空轨道**：OT 路线在 SCF 后自己生成；对角化路线要有 `ADDED_MOS`
   （OT 关掉时才被读），工具会按需要补上，不需要你手动算该加几条。
+  `NLUMO -1` 表示**全部可用空轨道**（CP2K 手册：`0 means no virtual orbitals, -1 means all
+  available`），工具按同样含义处理：Molden 的「空轨道数」、轨道立方体的「NLUMO」、PDOS 的
+  「NLUMO」**四处都接受 `-1`**（界面里数字框拨到最底显示「全部」），对角化路线同样会因此
+  自动补 `ADDED_MOS`。
 
 频率任务还有 `&VIBRATIONAL_ANALYSIS/&PRINT/&MOLDEN_VIB`（**默认打开**），把简正模写成
 `<项目名>-VIBRATIONS.molden`——在 Molden 里可以直接把某个模式动起来看。用
@@ -335,7 +339,7 @@ GUI 上是「2. 任务与参数」里的「写分子轨道（&MO_MOLDEN）」，
 CP2K 里大部分参数在别处是**静默无效**的：`ADDED_MOS` 在 OT 路线下不被读、`&MIXING` 不写进 OT 的输入、
 `TIMECON` 没有恒温器就没处放、`INTENSITIES` 对周期体系不支持、`&EXT_RESTART` 对单点毫无作用……
 "我明明设了它却没生效"几乎都出在这里。所以工具把**条件集中成一张表**（`cp2kbuild/couplings.py` 的 `RULES`，
-共 161 条，每条都附手册页面或 CP2K 源码文件作为依据，渲染版见 `packaging/couplings.md`），三处共用：
+共 171 条，每条都附手册页面或 CP2K 源码文件作为依据，渲染版见 `packaging/couplings.md`），三处共用：
 
 - **界面**：用不上的控件**灰掉**，并在该行的「?」里写清**当前**为什么用不上 + 依据；
   换任务 / 换 SCF 路线 / 换周期性 / 换系综时实时重算（不是一次性判断）。

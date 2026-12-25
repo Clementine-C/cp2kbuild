@@ -1424,10 +1424,14 @@ def scf_section(spec: Spec, structure: Structure | None, setup: Setup,
         scf.comment = ("diagonalisation route: needed for k-points, smearing and "
                        "unoccupied states")
         added = spec.added_mos
-        # a Molden file with virtual orbitals needs somewhere to put them:
-        # OT generates them after the SCF, the diagonalisation route only has
-        # what ADDED_MOS asks for (and silently writes none without it)
-        wants_virtuals = spec.print_molden and int(spec.molden_nlumo or 0) != 0
+        # a print key that asks for virtual orbitals needs somewhere to put
+        # them: OT generates them after the SCF, the diagonalisation route only
+        # has what ADDED_MOS asks for (and silently writes none without it).
+        # "!= 0" (not "> 0") so NLUMO = -1 ("all available") counts too.
+        wants_virtuals = (
+            (spec.print_molden and int(spec.molden_nlumo or 0) != 0)
+            or (spec.print_mo_cubes and int(spec.mo_cubes_nlumo or 0) != 0)
+        )
         if added is None and (spec.smearing or spec.task in ("band", "pdos")
                               or wants_virtuals):
             added = _default_added_mos(structure)

@@ -1941,8 +1941,9 @@ class GenerateTab(QWidget):
 
         elif task == "pdos":
             self.w_pdos_nlumo = QSpinBox()
-            self.w_pdos_nlumo.setRange(0, 100000)
-            self.w_pdos_nlumo.setSpecialValueText("默认")
+            self.w_pdos_nlumo.setRange(-1, 100000)
+            # CP2K's DOS/PDOS NLUMO also takes -1 = all (default 0 = none)
+            self.w_pdos_nlumo.setSpecialValueText("全部空轨道")
             self.w_pdos_ldos = QLineEdit()
             self.w_pdos_ldos.setPlaceholderText("如 1 2 3，可留空")
             self.w_pdos_broaden = QDoubleSpinBox()
@@ -4729,13 +4730,16 @@ class GenerateTab(QWidget):
         # ---- cube files ------------------------------------------------------ #
         self.w_mo_cubes = QCheckBox()
         self.w_mo_cubes_nhomo = QSpinBox()
-        self.w_mo_cubes_nhomo.setRange(0, 100)
+        self.w_mo_cubes_nhomo.setRange(-1, 100)
         self.w_mo_cubes_nhomo.setValue(1)
         self.w_mo_cubes_nhomo.setSuffix(" 条")
+        # CP2K: NHOMO/NLUMO -1 = all (manual: "(-1=all)")
+        self.w_mo_cubes_nhomo.setSpecialValueText("全部")
         self.w_mo_cubes_nlumo = QSpinBox()
-        self.w_mo_cubes_nlumo.setRange(0, 100)
+        self.w_mo_cubes_nlumo.setRange(-1, 100)
         self.w_mo_cubes_nlumo.setValue(0)
         self.w_mo_cubes_nlumo.setSuffix(" 条")
+        self.w_mo_cubes_nlumo.setSpecialValueText("全部")
         self.w_mo_cubes_stride = QLineEdit()
         self.w_mo_cubes_stride.setPlaceholderText("留空 = CP2K 默认 2 2 2（1 1 1 = 全网格）")
         self.w_density_cube = QCheckBox()
@@ -4759,7 +4763,9 @@ class GenerateTab(QWidget):
         self.w_molden_nlumo = QSpinBox()
         self.w_molden_nlumo.setRange(-1, 2000)
         self.w_molden_nlumo.setValue(0)
-        self.w_molden_nlumo.setSpecialValueText("只写占据轨道")
+        # -1 is the manual's "all available" (it used to say 只写占据轨道 here,
+        # while 0 is the value that means occupied-only)
+        self.w_molden_nlumo.setSpecialValueText("全部空轨道")
         self.w_molden_nlumo.setSuffix(" 条空轨道")
         form_row(molden_form, "molden_nlumo", "空轨道数 NLUMO", self.w_molden_nlumo)
 

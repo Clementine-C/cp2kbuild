@@ -978,6 +978,15 @@ def main() -> int:
     compare("pdos nlumo/ldos",
             ["new", "--task", "pdos", "--structure", SILICON,
              "--pdos-nlumo", "15", "--pdos-ldos", "1 2 3", "--stdout"])
+    # NLUMO -1 = all unoccupied orbitals (manual: "(-1=all)") - the spin box
+    # used to stop at 0, so the value could not be typed at all
+    generate.w_pdos_nlumo.setValue(-1)
+    pump(60)
+    check(generate.w_pdos_nlumo.text().strip() == "全部空轨道",
+          f"PDOS NLUMO -1 显示「全部空轨道」：{generate.w_pdos_nlumo.text()!r}")
+    compare("pdos nlumo = -1（全部空轨道）",
+            ["new", "--task", "pdos", "--structure", SILICON,
+             "--pdos-nlumo", "-1", "--pdos-ldos", "1 2 3", "--stdout"])
 
     # 7b. DOS broadening, a 2026.2 feature
     reset_gui()
@@ -1876,6 +1885,10 @@ def main() -> int:
              "--molden", "--molden-file", "orbitals", "--stdout"])
 
     generate.w_molden_nlumo.setValue(-1)
+    pump(60)
+    check(generate.w_molden_nlumo.text().strip() == "全部空轨道",
+          f"Molden NLUMO -1 显示「全部空轨道」（以前误写成「只写占据轨道」）："
+          f"{generate.w_molden_nlumo.text()!r}")
     generate.w_molden_unit.setCurrentText("BOHR")
     generate.w_molden_gto_kind.setCurrentText("CARTESIAN")
     generate.w_molden_pseudo.setChecked(True)
@@ -2126,6 +2139,34 @@ def main() -> int:
              "--fixed-atoms", "1..4", "--fixed-atoms-components", "Z",
              "--eps-default", "1e-9", "--extrapolation", "USE_GUESS",
              "--stdout"])
+
+    # NHOMO / NLUMO = -1 means all (manual: "(-1=all)"); the spin boxes used to
+    # stop at 0, so -1 could not be entered
+    generate.w_mo_cubes_nhomo.setValue(-1)
+    generate.w_mo_cubes_nlumo.setValue(-1)
+    pump(80)
+    check(generate.w_mo_cubes_nlumo.text().strip() == "全部"
+          and generate.w_mo_cubes_nhomo.text().strip() == "全部",
+          "轨道立方体的 NHOMO/NLUMO 拨到 -1 时显示「全部」")
+    text = gui_text()
+    check("NHOMO -1" in text and "NLUMO -1" in text,
+          "NHOMO -1 / NLUMO -1 写进了 &MO_CUBES（没有被截成 0）")
+    compare("轨道立方体：NHOMO/NLUMO = -1（全部）",
+            ["new", "--task", "geo_opt", "--structure", SILICON,
+             "--mo-cubes", "--mo-cubes-nhomo", "-1", "--mo-cubes-nlumo", "-1",
+             "--mo-cubes-stride", "1 1 1", "--density-cube",
+             "--fixed-atoms", "1..4", "--fixed-atoms-components", "Z",
+             "--eps-default", "1e-9", "--extrapolation", "USE_GUESS",
+             "--stdout"])
+    # diagonalisation + NLUMO -1 also needs ADDED_MOS (same reason as Molden)
+    set_scf("DIAGONALIZATION")
+    pump(80)
+    check("ADDED_MOS" in gui_text(),
+          "轨道立方体 NLUMO -1 + 对角化路线也会自动补 ADDED_MOS")
+    set_scf("auto")
+    generate.w_mo_cubes_nhomo.setValue(1)
+    generate.w_mo_cubes_nlumo.setValue(0)
+    pump(80)
 
     # a fixed-atom list on a single point is pointless, and the interface says so
     set_task("energy")
