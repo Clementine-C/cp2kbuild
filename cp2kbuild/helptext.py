@@ -829,6 +829,37 @@ HELP: dict[str, Help] = {
         "甚至时间相关函数算不准。\n"
         "经验：轨迹里相邻帧的间隔（步数 × 时间步长）要明显小于你关心的"
         "最快运动周期；做振动分析时通常要每步都写。"),
+    # ---- 受力轨迹（用户说的 frc 文件） ------------------------------------ #
+    "motion_forces_print": Help(
+        "**受力轨迹（frc 文件）**：`&MOTION/&PRINT/&FORCES ON`，CP2K 在 "
+        "**MD / 几何优化 / 晶胞优化** 里每走一步写一帧原子受力，文件名是 "
+        "`<项目名>-frc-1.xyz`（`frc` 是 CP2K 在 `write_trajectory` 里写死的中间名，"
+        "不是扩展名——扩展名跟着 FORMAT：XMOL/XYZ/EXTXYZ 是 `.xyz`，DCD 是 `.dcd`）。\n"
+        "**默认不写**。为什么必须专门勾：CP2K 把这个 print key 注册在 "
+        "`print_level=HIGH`，而工具的默认打印级别是 MEDIUM——不显式写 `&FORCES ON`，"
+        "哪怕 `&MOTION/&PRINT` 在也不会生成这个文件。\n"
+        "**不是「打印受力」那个框**：`&FORCE_EVAL/&PRINT/&FORCES`（第 2 节的"
+        "「打印受力」）把力印进主输出 `.out`（或 FILENAME 指定的文件）；"
+        "这里这个才产生 MD/优化每步一帧的 **frc 轨迹文件**。\n"
+        "**只有 MD / GEO_OPT / CELL_OPT 有 `&MOTION/&PRINT`**：单点能、频率、"
+        "NEB、能带没有这一步——单点的力用「打印受力」。\n"
+        "代价：和轨迹差不多大（每步一帧、每帧 3×原子数 个数）。只在后面要分析力"
+        "（例如算力常数、拟合、检查结构弛豫路径）时才开。"),
+    "motion_forces_format": Help(
+        "受力轨迹文件的格式（`&FORCE_EVAL/...` 不是这里——是 "
+        "`&MOTION/&PRINT/&FORCES/FORMAT`）。\n"
+        "• **默认（XMOL）** → `<项目名>-frc-1.xyz`：每帧一个 xyz 块，力写在"
+        "坐标之后的列里，VMD / ASE / 自己的脚本都能读；\n"
+        "• **XYZ / EXTXYZ** → 还是 `.xyz`，EXTXYZ 会把每帧的力标成标准列名；\n"
+        "• **DCD** → `<项目名>-frc-1.dcd`，二进制轨迹（文件小但要用能读 DCD 的工具）；\n"
+        "• **ATOMIC** → CP2K 内部的逐原子文本。\n"
+        "只有勾了「写每步受力」才写 FORMAT。"),
+    "motion_forces_unit": Help(
+        "受力轨迹里力的单位（`&MOTION/&PRINT/&FORCES/UNIT`）。\n"
+        "• **默认** = CP2K 的 `hartree*bohr^-1`（原子单位）；\n"
+        "• **eV/angstrom** = 做分析/画图时常用的单位。\n"
+        "CP2K 接受任意它认识的单位写法（手工输入时）；这个下拉框只给了常用的两种。\n"
+        "只有勾了「写每步受力」才写 UNIT。"),
     # ---- MD 运行中的温度 / 能量打印 -------------------------------------- #
     "h_to_d": Help(
         "**氘代（H→D）**：把氢的**核质量**换成氘的 2.0141017781 u（写 "

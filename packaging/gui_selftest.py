@@ -1244,6 +1244,54 @@ def main() -> int:
           "「恢复默认」把温度打印全清掉，和命令行默认一致")
 
     # ------------------------------------------------------------------ #
+    # 受力轨迹（frc 文件）：&MOTION/&PRINT/&FORCES
+    # ------------------------------------------------------------------ #
+    print("\n== 受力轨迹（每步的力：-frc-1.xyz）==")
+
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("md")
+    check(not generate.w_motion_forces.isChecked()
+          and isinstance(generate.forces_box, CollapsibleBox)
+          and not generate.forces_box.is_expanded(),
+          "受力轨迹默认关，并在「输出」里折叠收起")
+    check(generate.w_motion_forces.isEnabled()
+          and not generate.w_motion_forces_format.isEnabled(),
+          "MD 里可以勾；没勾之前格式/单位下拉是灰的（没有 &FORCES 可挂）")
+    check("frc-1.xyz" in generate.motion_forces_hint.text(),
+          f"说明里写出了文件名：{generate.motion_forces_hint.text()[:60]!r}")
+    generate.w_motion_forces.setChecked(True)
+    generate.w_motion_forces_format.setCurrentIndex(
+        [i for i in range(generate.w_motion_forces_format.count())
+         if generate.w_motion_forces_format.itemData(i) == "DCD"][0])
+    generate.w_motion_forces_unit.setCurrentIndex(
+        [i for i in range(generate.w_motion_forces_unit.count())
+         if generate.w_motion_forces_unit.itemData(i) == "eV/angstrom"][0])
+    compare("受力轨迹 DCD + eV/angstrom",
+            ["new", "--task", "md", "--structure", SILICON, "--steps", "5000",
+             "--motion-forces", "--motion-forces-format", "DCD",
+             "--motion-forces-unit", "eV/angstrom", "--stdout"])
+    text = gui_text()
+    check("&FORCES ON" in text and "FORMAT DCD" in text
+          and "UNIT eV/angstrom" in text,
+          "勾上写出 &MOTION/&PRINT/&FORCES ON + FORMAT DCD + UNIT eV/angstrom")
+    check("-frc-1.dcd" in text and "print_level" in generate.motion_forces_hint.text(),
+          "说明/注释里点名了 -frc-1.dcd 与 print_level=HIGH")
+    # 单点能没有 &MOTION/&PRINT：开关变灰，输入里也没有这段
+    set_task("energy")
+    pump(80)
+    check(not generate.w_motion_forces.isEnabled(),
+          "ENERGY 没有 &MOTION/&PRINT：受力轨迹开关变灰")
+    check("&MOTION" not in gui_text(),
+          "单点能的输入里不会出现 &MOTION")
+    set_task("md")
+    pump(80)
+    generate.reset_defaults()
+    pump(80)
+    check(not generate.w_motion_forces.isChecked(),
+          "「恢复默认」把受力轨迹开关关掉，和命令行默认一致")
+
+    # ------------------------------------------------------------------ #
     # 氘代（H→D）：只改核质量 → 元素/基组不变，但能换来 1 fs 的 AIMD 步长
     # ------------------------------------------------------------------ #
     print("\n== 氘代（H→D）==")

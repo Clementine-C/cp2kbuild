@@ -620,6 +620,20 @@ class Spec:
     #: also dump at the last iteration (CP2K's own default)
     restart_add_last: bool = True
     restart_backups: int | None = None   # BACKUP_COPIES
+    #: ``&MOTION/&PRINT/&FORCES``: the per-step **force trajectory** - the file
+    #: users call the "frc file".  CP2K writes it as ``<project>-frc-1.xyz``
+    #: (the print key adds the literal middle name ``frc``; the extension is
+    #: ``.xyz`` unless FORMAT is DCD, see ``motion_utils.F``/``get_output_format``).
+    #: The print key is registered at ``print_level=HIGH``, so a MEDIUM run only
+    #: gets it with an explicit ON.  Off by default: the file is one frame per
+    #: step, i.e. as big as the trajectory.
+    motion_forces_print: bool = False
+    #: FORMAT of that file: ``None`` = CP2K's default XMOL (``.xyz``); the other
+    #: choices are XYZ, EXTXYZ, DCD, ATOMIC.
+    motion_forces_format: str | None = None
+    #: UNIT of the forces in that file: ``None`` = CP2K's default
+    #: ``hartree*bohr^-1``; e.g. ``eV/angstrom``.
+    motion_forces_unit: str | None = None
 
     # SCF robustness / convergence
     ignore_convergence_failure: bool = False
@@ -2836,6 +2850,22 @@ def _motion_print(spec: Spec, periodic: bool) -> Section:
              int(spec.trajectory_stride))
     trajectory.add(each)
     print_section.add(trajectory)
+    if spec.motion_forces_print:
+        # the per-step force trajectory: <project>-frc-1.xyz (the "frc file").
+        # The middle name "frc" is hard-wired in CP2K (write_trajectory with
+        # middle_name="frc" in md_energies.F / gopt_f_methods.F); FORMAT
+        # defaults to XMOL -> .xyz, DCD -> .dcd (motion_utils.F get_output_format).
+        fmt = (spec.motion_forces_format or "XMOL").upper()
+        extension = ".dcd" if fmt == "DCD" else ".xyz"
+        forces = Section("FORCES", "ON", comment=(
+            f"per-step forces: {_project_name(spec)}-frc-1{extension} "
+            f"(FORMAT {fmt}). This print key is registered at print_level HIGH, "
+            "so a MEDIUM run needs this explicit ON to write the file at all"))
+        if spec.motion_forces_format:
+            forces.set("FORMAT", spec.motion_forces_format.upper())
+        if spec.motion_forces_unit:
+            forces.set("UNIT", spec.motion_forces_unit)
+        print_section.add(forces)
     print_section.add(Section("VELOCITIES", "ON"))
     if periodic:
         print_section.add(Section("CELL", "ON"))

@@ -275,6 +275,13 @@ RULES: tuple[Rule, ...] = (
          ("MOTION", "PRINT", "TRAJECTORY", "EACH"), "GEO_OPT", "int"),
     Rule("trajectory_stride", "轨迹间隔（按晶胞优化步）",
          ("MOTION", "PRINT", "TRAJECTORY", "EACH"), "CELL_OPT", "int"),
+    # ---- per-step force trajectory ("frc file") ----------------------------- #
+    Rule("motion_forces_print", "写每步受力（-frc-1.xyz）",
+         ("MOTION", "PRINT", "FORCES")),
+    Rule("motion_forces_format", "受力轨迹格式",
+         ("MOTION", "PRINT", "FORCES"), "FORMAT", "upper"),
+    Rule("motion_forces_unit", "受力轨迹单位",
+         ("MOTION", "PRINT", "FORCES"), "UNIT"),
     # ---- what an MD run prints while it runs ------------------------------ #
     # `md_temp_kind_print` is not a single keyword (the `&MD TEMP_KIND` keyword
     # switches the computation on, `&MD/&PRINT/&TEMP_KIND` writes the file), so

@@ -2,7 +2,7 @@
 
 鼠标悬浮在界面上任意「?」上就会显示下面这些内容；带手册链接的「?」还可以点击直接打开对应的手册页。
 
-共 212 条。
+共 215 条。
 
 ## 结构
 
@@ -857,6 +857,37 @@ SCF 的电荷混合方式与参数。工具默认写 BROYDEN_MIXING：
 • 写太密 → 文件巨大（几万步的 MD 能到 GB 级），I/O 拖慢计算；
 • 写太疏 → 后处理（RDF、扩散、振动谱）频率分辨率不够，甚至时间相关函数算不准。
 经验：轨迹里相邻帧的间隔（步数 × 时间步长）要明显小于你关心的最快运动周期；做振动分析时通常要每步都写。
+
+## motion_forces_print
+
+*标识*：`motion_forces_print`
+
+**受力轨迹（frc 文件）**：`&MOTION/&PRINT/&FORCES ON`，CP2K 在 **MD / 几何优化 / 晶胞优化** 里每走一步写一帧原子受力，文件名是 `<项目名>-frc-1.xyz`（`frc` 是 CP2K 在 `write_trajectory` 里写死的中间名，不是扩展名——扩展名跟着 FORMAT：XMOL/XYZ/EXTXYZ 是 `.xyz`，DCD 是 `.dcd`）。
+**默认不写**。为什么必须专门勾：CP2K 把这个 print key 注册在 `print_level=HIGH`，而工具的默认打印级别是 MEDIUM——不显式写 `&FORCES ON`，哪怕 `&MOTION/&PRINT` 在也不会生成这个文件。
+**不是「打印受力」那个框**：`&FORCE_EVAL/&PRINT/&FORCES`（第 2 节的「打印受力」）把力印进主输出 `.out`（或 FILENAME 指定的文件）；这里这个才产生 MD/优化每步一帧的 **frc 轨迹文件**。
+**只有 MD / GEO_OPT / CELL_OPT 有 `&MOTION/&PRINT`**：单点能、频率、NEB、能带没有这一步——单点的力用「打印受力」。
+代价：和轨迹差不多大（每步一帧、每帧 3×原子数 个数）。只在后面要分析力（例如算力常数、拟合、检查结构弛豫路径）时才开。
+
+## motion_forces_format
+
+*标识*：`motion_forces_format`
+
+受力轨迹文件的格式（`&FORCE_EVAL/...` 不是这里——是 `&MOTION/&PRINT/&FORCES/FORMAT`）。
+• **默认（XMOL）** → `<项目名>-frc-1.xyz`：每帧一个 xyz 块，力写在坐标之后的列里，VMD / ASE / 自己的脚本都能读；
+• **XYZ / EXTXYZ** → 还是 `.xyz`，EXTXYZ 会把每帧的力标成标准列名；
+• **DCD** → `<项目名>-frc-1.dcd`，二进制轨迹（文件小但要用能读 DCD 的工具）；
+• **ATOMIC** → CP2K 内部的逐原子文本。
+只有勾了「写每步受力」才写 FORMAT。
+
+## motion_forces_unit
+
+*标识*：`motion_forces_unit`
+
+受力轨迹里力的单位（`&MOTION/&PRINT/&FORCES/UNIT`）。
+• **默认** = CP2K 的 `hartree*bohr^-1`（原子单位）；
+• **eV/angstrom** = 做分析/画图时常用的单位。
+CP2K 接受任意它认识的单位写法（手工输入时）；这个下拉框只给了常用的两种。
+只有勾了「写每步受力」才写 UNIT。
 
 ## h_to_d
 

@@ -801,6 +801,42 @@ RULES += (
         "只有会走多步的任务才写轨迹（单点 / 频率没有轨迹文件）",
         "MOTION/PRINT/TRAJECTORY/EACH",
     ),
+    # ---- the per-step force trajectory (the "frc file") -------------------- #
+    # `_motion_print()` is the only writer of &MOTION/&PRINT/&FORCES and it is
+    # called for exactly these three tasks (the NEB route has its own print).
+    Rule(
+        "motion_forces_print",
+        lambda spec, structure: spec.task in MOTION_TASKS,
+        "受力轨迹写在 `&MOTION/&PRINT/&FORCES` 里，只有 MD / GEO_OPT / CELL_OPT "
+        "有 `&MOTION/&PRINT`；单点的力用「打印受力」（`&FORCE_EVAL/&PRINT/&FORCES`"
+        "，写进主输出）",
+        "MOTION/PRINT/FORCES",
+        flags=("--motion-forces",),
+    ),
+    Rule(
+        "motion_forces_format",
+        lambda spec, structure: (spec.task in MOTION_TASKS
+                                  and bool(spec.motion_forces_print)),
+        lambda spec, structure: (
+            "受力轨迹只写在 `&MOTION/&PRINT/&FORCES` 里（MD / GEO_OPT / CELL_OPT）"
+            if spec.task not in MOTION_TASKS else
+            "没勾「受力轨迹」（`&MOTION/&PRINT/&FORCES` 没写）：FORMAT 没有地方挂"
+        ),
+        "MOTION/PRINT/FORCES/FORMAT",
+        flags=("--motion-forces-format",),
+    ),
+    Rule(
+        "motion_forces_unit",
+        lambda spec, structure: (spec.task in MOTION_TASKS
+                                  and bool(spec.motion_forces_print)),
+        lambda spec, structure: (
+            "受力轨迹只写在 `&MOTION/&PRINT/&FORCES` 里（MD / GEO_OPT / CELL_OPT）"
+            if spec.task not in MOTION_TASKS else
+            "没勾「受力轨迹」（`&MOTION/&PRINT/&FORCES` 没写）：UNIT 没有地方挂"
+        ),
+        "MOTION/PRINT/FORCES/UNIT",
+        flags=("--motion-forces-unit",),
+    ),
     # ---- what an MD run prints while it runs ------------------------------ #
     #: A thermostat is written only for the ensembles that control temperature
     #: (``ensemble != NVE``) and only when one was chosen - the same condition

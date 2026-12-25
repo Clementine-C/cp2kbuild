@@ -831,6 +831,9 @@ PREVIEW_PATH_FALLBACKS = {
     "md_energy_print": "MOTION/MD/PRINT/ENERGY",
     "thermostat_temp_print": "MOTION/MD/PRINT/THERMOSTAT",
     "print_forces": "FORCE_EVAL/PRINT/FORCES",
+    "motion_forces_print": "MOTION/PRINT/FORCES",
+    "motion_forces_format": "MOTION/PRINT/FORCES/FORMAT",
+    "motion_forces_unit": "MOTION/PRINT/FORCES/UNIT",
     "print_mulliken": "FORCE_EVAL/DFT/PRINT/MULLIKEN",
     "print_dipole": "FORCE_EVAL/DFT/PRINT/DIPOLE",
     "mm_ff_file": "FORCE_EVAL/MM/FORCEFIELD",
@@ -2209,6 +2212,9 @@ class GenerateTab(QWidget):
             "thermostat_timecon": self.w_thermostat_timecon,
             "barostat_timecon": self.w_barostat_timecon,
             "trajectory_stride": self.w_trajectory_stride,
+            "motion_forces_print": self.w_motion_forces,
+            "motion_forces_format": self.w_motion_forces_format,
+            "motion_forces_unit": self.w_motion_forces_unit,
             "thermostat_region": self.w_thermostat_region,
             "md_temp_kind_print": self.w_md_temp_kind,
             "md_temp_kind_every": self.w_md_temp_kind_every,
@@ -4817,8 +4823,70 @@ class GenerateTab(QWidget):
             widget.toggled.connect(self._cubes_changed)
         self._cubes_changed(False)
 
+        # ---- the per-step force trajectory: the file users call the "frc file" #
+        # CP2K's own name for it is <project>-frc-1.xyz ("frc" is the middle name
+        # write_trajectory adds; the extension follows FORMAT: XMOL/XYZ/... xyz,
+        # DCD dcd).  It lives under &MOTION/&PRINT/&FORCES (not the &FORCE_EVAL
+        # print key), so it exists only for MD / GEO_OPT / CELL_OPT.
+        self.forces_box = CollapsibleBox(
+            "受力轨迹（每步的力：<项目名>-frc-1.xyz）",
+            key="force_trajectory", settings=self.settings)
+        forces_form = QFormLayout(self.forces_box.body)
+        forces_form.setContentsMargins(0, 4, 0, 0)
+        forces_form.setLabelAlignment(Qt.AlignRight)
+        form.addRow(self.forces_box)
+        self.w_motion_forces = QCheckBox(
+            "写每步受力（&MOTION/&PRINT/&FORCES）")
+        check_row(forces_form, "motion_forces_print", self.w_motion_forces)
+        self.w_motion_forces_format = QComboBox()
+        for label, value in (("默认（XMOL → .xyz）", None), ("XMOL", "XMOL"),
+                             ("XYZ", "XYZ"), ("EXTXYZ", "EXTXYZ"),
+                             ("DCD（.dcd）", "DCD"), ("ATOMIC", "ATOMIC")):
+            self.w_motion_forces_format.addItem(label, value)
+        form_row(forces_form, "motion_forces_format", "文件格式",
+                 self.w_motion_forces_format)
+        self.w_motion_forces_unit = QComboBox()
+        for label, value in (("默认（hartree/bohr）", None),
+                             ("eV/angstrom", "eV/angstrom")):
+            self.w_motion_forces_unit.addItem(label, value)
+        form_row(forces_form, "motion_forces_unit", "力的单位",
+                 self.w_motion_forces_unit)
+        self.motion_forces_hint = hint_label()
+        forces_form.addRow(self.motion_forces_hint)
+        self.w_motion_forces.toggled.connect(self._motion_forces_changed)
+        self.w_motion_forces_format.currentIndexChanged.connect(
+            self._motion_forces_changed)
+        self.w_project.textChanged.connect(self._motion_forces_changed)
+        self._motion_forces_changed()
+
         self._molden_changed(False)
         return box
+
+    def _motion_forces_changed(self, *_args) -> None:
+        """Say what the force-trajectory switch writes, and when it applies."""
+        if not hasattr(self, "motion_forces_hint"):
+            return
+        if not self.w_motion_forces.isChecked():
+            set_hint(self.motion_forces_hint,
+                     "不写受力轨迹。勾上会加 `&MOTION/&PRINT/&FORCES ON`，"
+                     "CP2K 在 MD / 几何优化 / 晶胞优化里每走一步写一帧力"
+                     "（`<项目名>-frc-1.xyz`）。")
+            return
+        fmt = self.w_motion_forces_format.currentData() or "XMOL"
+        extension = ".dcd" if fmt == "DCD" else ".xyz"
+        name = self.project_name()
+        unit = self.w_motion_forces_unit.currentData() or "hartree/bohr"
+        text = (f"会写 `<项目名>-frc-1{extension}`（项目名现在是 {name}；"
+                f"FORMAT {fmt}，单位 {unit}）。每个 MD / 优化步一帧，体积和轨迹差不多。"
+                "CP2K 把这个 print key 注册在 print_level=HIGH，所以 MEDIUM 的输出级别下"
+                "必须有这个显式 ON 才会写文件。")
+        if self.task_combo.currentData() not in ("md", "geo_opt", "cell_opt"):
+            set_hint(self.motion_forces_hint,
+                     text + " ⚠ 当前任务没有 `&MOTION/&PRINT`，这个开关不会生效——"
+                            "单点能的力用「打印受力」（`&FORCE_EVAL/&PRINT/&FORCES`，"
+                            "写进主输出）。", "warning")
+        else:
+            set_hint(self.motion_forces_hint, text)
 
     def _cubes_changed(self, on: bool) -> None:
         """The cube detail rows only matter while their switch is on."""
@@ -5658,6 +5726,9 @@ class GenerateTab(QWidget):
         self.w_thermostat_timecon.setValue(100.0)
         self.w_barostat_timecon.setValue(500.0)
         self.w_trajectory_stride.setValue(10)
+        self.w_motion_forces.setChecked(False)
+        self.w_motion_forces_format.setCurrentIndex(0)
+        self.w_motion_forces_unit.setCurrentIndex(0)
         self.w_thermostat_region.setCurrentIndex(0)        # GLOBAL
         self.w_md_temp_kind.setChecked(False)
         self.w_md_temp_kind_every.setValue(10)
@@ -6069,6 +6140,9 @@ class GenerateTab(QWidget):
         spec.thermostat_timecon = self.w_thermostat_timecon.value()
         spec.barostat_timecon = self.w_barostat_timecon.value()
         spec.trajectory_stride = self.w_trajectory_stride.value()
+        spec.motion_forces_print = self.w_motion_forces.isChecked()
+        spec.motion_forces_format = self.w_motion_forces_format.currentData()
+        spec.motion_forces_unit = self.w_motion_forces_unit.currentData()
         spec.thermostat_region = self.w_thermostat_region.currentData()
         spec.md_temp_kind_print = self.w_md_temp_kind.isChecked()
         spec.md_temp_kind_every = self.w_md_temp_kind_every.value()
@@ -6212,6 +6286,8 @@ class GenerateTab(QWidget):
         # form honest after any edit, programmatic or not
         self._mm_visibility()
         self._update_kpoint_hint()      # the k-point table feeds this too
+        if hasattr(self, "_motion_forces_changed"):
+            self._motion_forces_changed()
         if self.structure_error:
             # clear the text so "保存" can never write a stale file that no
             # longer matches what the preview shows

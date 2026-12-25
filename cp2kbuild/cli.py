@@ -921,6 +921,17 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--mulliken", action="store_true")
     parser.add_argument("--no-forces", action="store_true",
                         help="do not print forces")
+    parser.add_argument("--motion-forces", dest="motion_forces_print",
+                        action="store_true",
+                        help="&MOTION/&PRINT/&FORCES: write the per-step force "
+                             "trajectory (<project>-frc-1.xyz; MD / GEO_OPT / "
+                             "CELL_OPT only)")
+    parser.add_argument("--motion-forces-format", default=None,
+                        choices=["XMOL", "XYZ", "EXTXYZ", "DCD", "ATOMIC"],
+                        help="FORMAT of the force trajectory (default XMOL -> .xyz)")
+    parser.add_argument("--motion-forces-unit", default=None, metavar="UNIT",
+                        help="UNIT of the force trajectory (default "
+                             "hartree*bohr^-1, e.g. eV/angstrom)")
     parser.add_argument("--molden", action="store_true",
                         help="&DFT/&PRINT/&MO_MOLDEN: write the molecular orbitals in "
                              "Molden format for a viewer (Molden/Avogadro/Jmol). "
@@ -1661,6 +1672,9 @@ def spec_from_args(args) -> Spec:
         print_mulliken=args.mulliken,
         print_dipole=args.print_dipole,
         trajectory_stride=args.trajectory_stride,
+        motion_forces_print=bool(getattr(args, "motion_forces_print", False)),
+        motion_forces_format=getattr(args, "motion_forces_format", None),
+        motion_forces_unit=getattr(args, "motion_forces_unit", None),
         annealing=args.annealing,
         annealing_cell=args.annealing_cell,
         temperature_annealing=args.temperature_annealing,

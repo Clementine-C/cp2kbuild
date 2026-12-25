@@ -510,6 +510,7 @@ electrons and removes magnetization/2 spin-beta electrons."
 | 外推（第 4 节，EPS_DEFAULT 右边） | `&QS EXTRAPOLATION` | 默认「自动」：MD/优化用 `ASPC`，单点/频率用 `USE_GUESS`（没有"上一步"可外推）。SCF 莫名难收敛时可以设 `USE_GUESS` 排除干扰 |
 | `QS 方法` 一行现在写全了 | `&QS METHOD` | **QS = Quickstep**，所以标签写成「Quickstep 方法（&QS）」，不再只写"QS 方法"让人猜 |
 | MD 温度打印（第 2 节 MD 页下半） | `&MD TEMP_KIND`、`&MD/&PRINT/&TEMP_KIND`/`&ENERGY`、`&THERMOSTAT/&PRINT/&TEMPERATURE`、`&THERMOSTAT REGION` | 每个 kind 的温度、温度-时间曲线（`-1.ener` 的 Temp 列）、每个热浴区域的温度；**CP2K 里这是三件不同的事**，详见下面「MD 运行中的温度打印」 |
+| 受力轨迹 / frc 文件（第 5 节「输出」→「受力轨迹」） | `&MOTION/&PRINT/&FORCES`（MD / GEO_OPT / CELL_OPT 才写）+ `FORMAT`/`UNIT` | CP2K 的 **frc 文件**：每走一步写一帧原子受力，文件名 **`<项目名>-frc-1.xyz`**（`frc` 是写死的中间名，扩展名跟 FORMAT：XMOL/XYZ/EXTXYZ/ATOMIC → `.xyz`，DCD → `.dcd`）。默认**不写**；这个 print key 注册在 `print_level=HIGH`，MEDIUM 下必须显式 `&FORCES ON` 才生成。别和「打印受力」（`&FORCE_EVAL/&PRINT/&FORCES`，把力印进 `.out`）混了 |
 | 氘代（第 1 节） | `&KIND H MASS 2.0141017781` | 只改核质量、不改电子结构：X–H 伸缩周期 ~10 → ~14 fs，**AIMD 步长可以从 0.5 fs 提到 1.0 fs**（省一半机时）。力场路线用不上（质量在 prmtop/PSF 里），详见「氘代（H→D）」一节 |
 
 

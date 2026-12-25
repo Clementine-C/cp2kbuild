@@ -3206,6 +3206,43 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         failures += 1
         print("  FAIL &SCF 下的 &RESTART 不在 &PRINT 里面")
 
+    # ---- 受力轨迹（用户说的 frc 文件）：&MOTION/&PRINT/&FORCES ------------ #
+    motion_text = render_document(
+        build(Spec(task="md", structure=silicon, steps=100,
+                   motion_forces_print=True, motion_forces_format="DCD",
+                   motion_forces_unit="eV/angstrom"), index).sections,
+        title="t", notes=[])
+    motion_tree = {s.name.upper(): s for s in parse_input(motion_text).sections}
+    motion = motion_tree.get("MOTION")
+    motion_print = motion.subsection("PRINT") if motion is not None else None
+    held = motion_print.subsection("FORCES") if motion_print is not None else None
+    if (held is not None and str(held.get("FORMAT", "")).upper() == "DCD"
+            and str(held.get("UNIT", "")) == "eV/angstrom"):
+        print("  ok   &MOTION/&PRINT/&FORCES 挂在正确的位置，FORMAT/UNIT 跟着写")
+    else:
+        failures += 1
+        print("  FAIL &MOTION/&PRINT/&FORCES 没写出来，或 FORMAT/UNIT 丢了")
+    default_md_text = render_document(
+        build(Spec(task="md", structure=silicon, steps=100), index).sections,
+        title="t", notes=[])
+    default_md_tree = {s.name.upper(): s
+                       for s in parse_input(default_md_text).sections}
+    default_print = default_md_tree["MOTION"].subsection("PRINT")
+    if default_print.subsection("FORCES") is None:
+        print("  ok   默认不写 &MOTION/&PRINT/&FORCES（frc 文件要显式开）")
+    else:
+        failures += 1
+        print("  FAIL 默认就写了 &MOTION/&PRINT/&FORCES")
+    single_text = render_document(
+        build(Spec(task="energy", structure=silicon,
+                   motion_forces_print=True), index).sections,
+        title="t", notes=[])
+    if "&MOTION" not in single_text:
+        print("  ok   单点能没有 &MOTION/&PRINT：受力轨迹开关不生效（力在 .out 里）")
+    else:
+        failures += 1
+        print("  FAIL 单点能里写出了 &MOTION")
+
     handwritten = """
 &GLOBAL
   PROJECT_NAME t
