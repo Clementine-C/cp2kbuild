@@ -16,6 +16,7 @@ keystroke, so the preview is always the file that would be written.
 
 from __future__ import annotations
 
+import functools
 import html
 import re
 import sys
@@ -457,6 +458,17 @@ QSplitter::handle {
 }
 QSplitter::handle:hover {
     background: #d3dfec;
+}
+/* 「最后一次修改的控件」：动态属性 lastEdited 持续高亮，改另一个控件时移走。
+   用属性选择器而不是 setStyleSheet：不改动控件自己的内联样式（EPS_DEFAULT
+   的红色边框还在），也不存在「存下旧 styleSheet 再恢复」在连续闪烁时把
+   黄色永久留下的问题。 */
+*[lastEdited="true"], *[lastEdited="true"]:disabled {
+    background-color: #fff3bf;
+}
+/* 预览里点一行 → 左边对应控件闪一下（反向定位的临时提示） */
+*[flash="true"], *[flash="true"]:disabled {
+    background-color: #ffe08a;
 }
 """
 
@@ -1174,6 +1186,32 @@ class LoaderThread(QThread):
 # --------------------------------------------------------------------------- #
 # generate tab
 # --------------------------------------------------------------------------- #
+def _quiet_changes(method):
+    """Run a programmatic bulk update without treating each widget write as an edit.
+
+    Loading parameters (读参数) and 恢复默认 set dozens of widgets; without this
+    every one of them would count as "the control the user just edited" - the
+    last one would stay highlighted and the preview would jump around.  The
+    highlight is cleared at both ends, so after the bulk update there is no
+    "last edited control" any more.
+    """
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        previous = getattr(self, "_bulk_changing", False)
+        self._bulk_changing = True
+        self._locate_source = None
+        if not previous:
+            self._clear_edit_highlight()
+        try:
+            return method(self, *args, **kwargs)
+        finally:
+            self._bulk_changing = previous
+            if not previous:
+                self._locate_source = None
+                self._clear_edit_highlight()
+    return wrapper
+
+
 class GenerateTab(QWidget):
     """Structure + task + parameters, with a live preview."""
 
@@ -1191,6 +1229,15 @@ class GenerateTab(QWidget):
         #: _flash_preview_line): the reverse direction (preview -> form) must
         #: ignore those or the two jumps would fight each other
         self._suppress_preview_sync = False
+        #: the control the user edited last (stays highlighted) and the one the
+        #: reverse jump flashed for a moment (see _mark_last_edited / _flash_timeout)
+        self._last_edited_widget: QWidget | None = None
+        self._flashed_widget: QWidget | None = None
+        #: CP2K path of the preview line belonging to the last edit; the
+        #: highlight is re-applied after the preview text is replaced
+        self._preview_highlight_path: str | None = None
+        #: True while 读参数 / 恢复默认 set many widgets: not a user edit
+        self._bulk_changing = False
         self._badge_cache: dict[QWidget, HelpBadge] = {}
         self._badge_base: dict[HelpBadge, str] = {}
 
@@ -1201,6 +1248,13 @@ class GenerateTab(QWidget):
         self.timer.setSingleShot(True)
         self.timer.setInterval(120)
         self.timer.timeout.connect(self.refresh)
+        # one timer for the transient flash: restarting it cancels the previous
+        # timeout (the old QTimer.singleShot per click could not, so a quick
+        # second flash could be undone by the first timer or stay stuck)
+        self._flash_timer = QTimer(self)
+        self._flash_timer.setSingleShot(True)
+        self._flash_timer.setInterval(1400)
+        self._flash_timer.timeout.connect(self._flash_timeout)
         #: the control the user just edited; refresh() scrolls the preview to the
         #: line it produced, then clears it (see _follow_preview)
         self._locate_source: QWidget | None = None
@@ -3608,7 +3662,9 @@ class GenerateTab(QWidget):
                                  "CP2K 的 OT 不能算 k 点（会直接中止）。")
         # the group box is not one of the widgets the live-update walk connects,
         # so remember it here: refresh() scrolls the preview to &KPOINTS
-        self._locate_source = self.kpoint_box
+        if not getattr(self, "_bulk_changing", False):
+            self._locate_source = self.kpoint_box
+            self._mark_last_edited(self.kpoint_box)
         # the route label, the OT/diagonalisation boxes, the coupling greying and
         # this group's own hint all follow from the route, so one call updates all
         self._route_changed()
@@ -4987,8 +5043,9 @@ class GenerateTab(QWidget):
             sender = self.sender()
         except Exception:       # noqa: BLE001 - not called from a signal
             sender = None
-        if isinstance(sender, QWidget):
+        if isinstance(sender, QWidget) and not getattr(self, "_bulk_changing", False):
             self._locate_source = sender
+            self._mark_last_edited(sender)
         self.schedule()
 
     def _task_changed(self) -> None:
@@ -5154,6 +5211,9 @@ class GenerateTab(QWidget):
 
     def load_structure(self) -> None:
         path = self.structure_edit.text().strip()
+        # a different system: the "last edited control" of the previous one is
+        # no longer what the user is working on
+        self._clear_edit_highlight()
         self.structure = None
         self.structure_error = None
         self._structure_recovered = None
@@ -5408,6 +5468,7 @@ class GenerateTab(QWidget):
         for row in rows:
             self.w_kpoint_points.add_row([f"{float(v):g}" for v in row])
 
+    @_quiet_changes
     def import_parameters(self) -> None:
         """Read the settings out of the structure file into the form."""
         if self._importable is None:
@@ -5505,6 +5566,57 @@ class GenerateTab(QWidget):
             return
         self._jump_to_widget(widget)
 
+    # -- 「最后一次修改的控件」持续高亮 + 反向定位的临时闪光 ------------- #
+    @staticmethod
+    def _set_highlight_flag(widget: QWidget | None, name: str, on: bool) -> None:
+        """Set a highlight property and re-polish that widget (QSS does the paint).
+
+        A dynamic property (see the ``*[lastEdited="true"]`` / ``*[flash="true"]``
+        rules in ``_WINDOW_STYLE``) instead of ``setStyleSheet``: the widget's own
+        inline style (the red border of a bad EPS_DEFAULT) is left alone, and a
+        highlight can never get stuck - it is one boolean, not a stylesheet string
+        saved from a previous flash and restored by an older timer.
+        """
+        if widget is None:
+            return
+        try:
+            if bool(widget.property(name)) == bool(on):
+                return
+            widget.setProperty(name, bool(on))
+            style = widget.style()
+            style.unpolish(widget)
+            style.polish(widget)
+            widget.update()
+        except RuntimeError:        # the widget was deleted in the meantime
+            pass
+
+    def _mark_last_edited(self, widget: QWidget) -> None:
+        """The user changed ``widget``: it stays highlighted until the next edit."""
+        previous = getattr(self, "_last_edited_widget", None)
+        if previous is not None and previous is not widget:
+            self._set_highlight_flag(previous, "lastEdited", False)
+        self._last_edited_widget = widget
+        self._set_highlight_flag(widget, "lastEdited", True)
+
+    def _clear_edit_highlight(self) -> None:
+        """Forget the last edit (used by 读参数 / 恢复默认 and on a new file)."""
+        widget = getattr(self, "_last_edited_widget", None)
+        self._last_edited_widget = None
+        self._set_highlight_flag(widget, "lastEdited", False)
+        self._preview_highlight_path = None
+        preview = getattr(self, "preview", None)
+        if preview is not None:
+            try:
+                preview.setExtraSelections([])
+            except RuntimeError:
+                pass
+
+    def _flash_timeout(self) -> None:
+        """The transient flash is over: the persistent state (if any) shows again."""
+        widget = getattr(self, "_flashed_widget", None)
+        self._flashed_widget = None
+        self._set_highlight_flag(widget, "flash", False)
+
     def _jump_to_widget(self, widget: QWidget) -> None:
         """Scroll the form to ``widget`` and flash its background for a moment."""
         self.form_scroll.ensureWidgetVisible(widget, 40, 60)
@@ -5514,9 +5626,12 @@ class GenerateTab(QWidget):
             widget.raise_()
         else:
             widget.setFocus(Qt.OtherFocusReason)
-        previous = widget.styleSheet()
-        widget.setStyleSheet("background-color:#fff3cd;")
-        QTimer.singleShot(1400, lambda: widget.setStyleSheet(previous))
+        previous = getattr(self, "_flashed_widget", None)
+        if previous is not None and previous is not widget:
+            self._set_highlight_flag(previous, "flash", False)
+        self._flashed_widget = widget
+        self._set_highlight_flag(widget, "flash", True)
+        self._flash_timer.start(1400)
 
     # -- 反向：在预览里点某一行，左边滚到那个控件 ------------------------- #
     def _preview_clicked(self) -> None:
@@ -5590,6 +5705,7 @@ class GenerateTab(QWidget):
 
         return restart_files_in(self.output_directory(), self.project_name())
 
+    @_quiet_changes
     def reset_defaults(self) -> None:
         """Put every *parameter* back to what a bare CLI run would use.
 
@@ -6182,6 +6298,10 @@ class GenerateTab(QWidget):
             self.preview.setPlainText(text)
         finally:
             self._suppress_preview_sync = False
+        # a selection anchored in the old document would point at a different
+        # line after setPlainText; _follow_preview (called by refresh) re-applies
+        # the persistent highlight to the new text
+        self.preview.setExtraSelections([])
         if offset:
             bar.setValue(min(offset, bar.maximum()))
 
@@ -6204,14 +6324,19 @@ class GenerateTab(QWidget):
         Called at the end of :meth:`refresh`; the control comes from
         :meth:`_schedule_signal` (``QObject.sender()``).  Programmatic refreshes
         (loading a file, switching task) carry no source and leave the scroll
-        position alone.  A field the generator did not write - a default left
-        out, or a control that currently has no effect - falls back to the
-        nearest section that *is* in the file, so the view still goes to the
-        right neighbourhood.
+        position alone - they only re-apply the persistent line highlight to the
+        new text.  A field the generator did not write - a default left out, or a
+        control that currently has no effect - falls back to the nearest section
+        that *is* in the file, so the view still goes to the right neighbourhood.
         """
         source = getattr(self, "_locate_source", None)
         self._locate_source = None
-        if source is None or self.preview_stack.currentIndex() != 0:
+        if source is None:
+            self._restore_preview_highlight()
+            return
+        # the control itself stays highlighted (until the next control is edited)
+        self._mark_last_edited(source)
+        if self.preview_stack.currentIndex() != 0:
             return
         field = self._field_for_widget(source)
         if not field:
@@ -6224,10 +6349,41 @@ class GenerateTab(QWidget):
             return
         self._flash_preview_line(line, path, field)
 
+    def _preview_selection(self, cursor: QTextCursor) -> QTextEdit.ExtraSelection:
+        selection = QTextEdit.ExtraSelection()
+        selection.format.setBackground(QColor("#fff3bf"))
+        selection.format.setProperty(QTextFormat.FullWidthSelection, True)
+        selection.cursor = cursor
+        return selection
+
+    def _apply_preview_highlight(self, line: int) -> None:
+        """Highlight ``line`` in the preview (no cursor/scroll movement)."""
+        block = self.preview.document().findBlockByNumber(line)
+        if not block.isValid():
+            return
+        self.preview.setExtraSelections(
+            [self._preview_selection(QTextCursor(block))])
+
+    def _restore_preview_highlight(self) -> None:
+        """Re-apply the persistent line highlight after the text was replaced."""
+        path = getattr(self, "_preview_highlight_path", None)
+        if path is None or self.preview_stack.currentIndex() != 0:
+            return
+        line = locate_preview_line(self.text, path)
+        if line is None:
+            self._preview_highlight_path = None
+            self.preview.setExtraSelections([])
+            return
+        self._apply_preview_highlight(line)
+
     def _flash_preview_line(self, line: int, path: str, field: str) -> None:
-        """Put the cursor on ``line``, scroll it into view and highlight it."""
-        document = self.preview.document()
-        block = document.findBlockByNumber(line)
+        """Put the cursor on ``line``, scroll it into view and highlight it.
+
+        The highlight is persistent for the control edited last (moved on the
+        next edit, never cleared by a timer) - a timer here used to clear the
+        *new* highlight when edits came in faster than the old timeout.
+        """
+        block = self.preview.document().findBlockByNumber(line)
         if not block.isValid():
             return
         cursor = QTextCursor(block)
@@ -6239,13 +6395,8 @@ class GenerateTab(QWidget):
         finally:
             self._suppress_preview_sync = False
         self.preview.ensureCursorVisible()
-        selection = QTextEdit.ExtraSelection()
-        selection.format.setBackground(QColor("#fff3bf"))
-        selection.format.setProperty(QTextFormat.FullWidthSelection, True)
-        selection.cursor = cursor
-        self.preview.setExtraSelections([selection])
-        # the highlight is a help, not a state: fade it after a moment
-        QTimer.singleShot(1800, lambda: self.preview.setExtraSelections([]))
+        self._preview_highlight_path = path
+        self.preview.setExtraSelections([self._preview_selection(cursor)])
         # keep the heartbeat short: a long QLabel would widen the preview header
         # and squeeze the left-hand form (the layout test measures that)
         from datetime import datetime
@@ -6259,6 +6410,8 @@ class GenerateTab(QWidget):
     def _preview_page_changed(self, _index: int) -> None:
         self.preview_stack.setCurrentIndex(max(0, self.preview_page.currentData()
                                                or 0))
+        # back on the CP2K page: the persistent highlight belongs to this text
+        self._restore_preview_highlight()
 
     def _active_preview(self) -> QPlainTextEdit:
         """The page the user is looking at (save/copy act on that one)."""

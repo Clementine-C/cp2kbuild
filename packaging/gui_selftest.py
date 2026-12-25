@@ -1634,7 +1634,7 @@ def main() -> int:
     check("已读进表单" in info and 'href="ensemble"' in info,
           "列出来读了哪些参数，每一项都带跳转链接")
     generate._jump_to_field("ensemble")
-    check(generate.w_ensemble.styleSheet() != "",
+    check(generate.w_ensemble.property("flash") is True,
           "点参数名会滚到并高亮对应控件")
     compare("读参数之后生成的输入 == 同一套参数的命令行",
             ["new", "--task", "md", "--structure", str(imported),
@@ -3313,14 +3313,19 @@ def main() -> int:
         return lines[index]
 
     click_preview("MAX_SCF")
-    check("fff3cd" in generate.w_max_scf.styleSheet(),
+    check(generate.w_max_scf.property("flash") is True,
           "点预览里的 MAX_SCF 行 → 左边的 MAX_SCF 框滚出来并闪一下")
     click_preview("CUTOFF [Ry]")
-    check("fff3cd" in generate.w_cutoff.styleSheet(),
+    check(generate.w_cutoff.property("flash") is True,
           "点预览里的 CUTOFF 行 → 左边滚到 CUTOFF 框")
     click_preview("PROJECT_NAME")
-    check("fff3cd" in generate.w_project.styleSheet(),
+    check(generate.w_project.property("flash") is True,
           "点预览里的 PROJECT_NAME 行 → 左边滚到「工程名」框")
+    # the flash ends on its own (and does not leave the yellow stuck behind)
+    pump(1600)
+    check(generate.w_project.property("flash") is False
+          and generate.w_cutoff.property("flash") is False,
+          "预览定位的闪光到时间自己退掉，没有残留在控件上")
     click_preview("&END MGRID")
     check(generate.form_scroll.verticalScrollBar().value() >= 0,
           "点 &END 行不报错（退到它所在的那一段）")
@@ -3334,7 +3339,7 @@ def main() -> int:
     generate.refresh()
     pump(200)
     click_preview("&KPOINTS")
-    check("fff3cd" in generate.kpoint_box.styleSheet(),
+    check(generate.kpoint_box.property("flash") is True,
           "点预览里的 &KPOINTS 段头 → 左边滚到「布里渊区采样」组并闪一下")
     generate.kpoint_box.setChecked(False)
     pump(120)
@@ -3346,6 +3351,66 @@ def main() -> int:
     pump(300)
     check(generate.form_scroll.verticalScrollBar().value() == bar_before,
           "程序化刷新不会把左边表单滚到别处（setPlainText 的光标移动被忽略）")
+
+    # ---- 最后一次修改的控件持续高亮 ---------------------------------------- #
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("energy")
+    pump(300)
+    generate.w_max_scf.setValue(23)
+    pump(400)
+    check(generate.w_max_scf.property("lastEdited") is True
+          and generate.w_max_scf.styleSheet() == "",
+          "改 MAX_SCF：控件带持续高亮（用动态属性，不改它自己的 styleSheet）")
+    pump(1700)
+    check(generate.w_max_scf.property("lastEdited") is True,
+          "过了 1.5 秒，最后修改的控件仍然高亮（不是一闪就没）")
+    sel = generate.preview.extraSelections()
+    check(bool(sel) and "MAX_SCF" in sel[0].cursor.block().text(),
+          "预览里对应的那一行也持续高亮")
+    pump(1700)
+    check(bool(generate.preview.extraSelections()),
+          "预览行高亮同样持续（不会被上一次编辑的计时器清掉）")
+    # clicking a *different* preview line flashes its control without disturbing
+    # the persistent mark of the last-edited one (clicking the line the cursor
+    # is already on moves nothing, so the cursor cannot be used for the check)
+    click_preview("EPS_SCF")
+    check(generate.w_eps_scf.property("flash") is True
+          and generate.w_max_scf.property("lastEdited") is True,
+          "点预览行 → 临时闪光；最后修改的持续高亮还在")
+    pump(1600)
+    check(generate.w_eps_scf.property("flash") is False
+          and generate.w_max_scf.property("lastEdited") is True,
+          "临时闪光退掉后，持续高亮还在")
+    # editing another control moves both highlights
+    generate.w_project.setText("locate_me")
+    pump(400)
+    check(generate.w_project.property("lastEdited") is True
+          and generate.w_max_scf.property("lastEdited") is False,
+          "改另一个控件（工程名）后，持续高亮移到它身上")
+    sel = generate.preview.extraSelections()
+    check(bool(sel) and "PROJECT_NAME" in sel[0].cursor.block().text(),
+          "预览行高亮跟着移到 PROJECT_NAME")
+    # a programmatic refresh re-applies the line highlight to the new text
+    generate.refresh()
+    pump(200)
+    sel = generate.preview.extraSelections()
+    check(bool(sel) and "PROJECT_NAME" in sel[0].cursor.block().text(),
+          "程序化刷新重画预览文本后，高亮仍在那一行（不会指错行）")
+    # rapid edits: the highlight stays on the last one, not cleared by an old timer
+    generate.w_max_scf.setValue(31)
+    generate.w_cutoff.setValue(777.0)      # reset_gui keeps the cutoff value, so
+    #                                        make sure this really changes it
+    pump(400)
+    check(generate.w_cutoff.property("lastEdited") is True
+          and generate.w_max_scf.property("lastEdited") is False,
+          "连续改两个控件后高亮留在最后改的那个")
+    # 「恢复默认」 clears it (programmatic bulk change is not a user edit)
+    generate.reset_defaults()
+    pump(300)
+    check(generate.w_cutoff.property("lastEdited") is False
+          and not generate.preview.extraSelections(),
+          "「恢复默认」后不留下「最后修改的控件」高亮")
 
     # ------------------------------------------------------------------ #
     # 升温 / 降温：勾选框算出因子，界面与命令行（--temperature-ramp）必须一致
