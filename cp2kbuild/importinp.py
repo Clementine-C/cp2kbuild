@@ -275,6 +275,10 @@ RULES: tuple[Rule, ...] = (
          ("MOTION", "PRINT", "TRAJECTORY", "EACH"), "GEO_OPT", "int"),
     Rule("trajectory_stride", "轨迹间隔（按晶胞优化步）",
          ("MOTION", "PRINT", "TRAJECTORY", "EACH"), "CELL_OPT", "int"),
+    Rule("motion_trajectory_print", "写轨迹（-pos-1.xyz）",
+         ("MOTION", "PRINT", "TRAJECTORY")),
+    Rule("motion_trajectory_format", "轨迹格式",
+         ("MOTION", "PRINT", "TRAJECTORY"), "FORMAT", "upper"),
     # ---- per-step force trajectory ("frc file") ----------------------------- #
     Rule("motion_forces_print", "写每步受力（-frc-1.xyz）",
          ("MOTION", "PRINT", "FORCES")),

@@ -797,9 +797,37 @@ RULES += (
     ),
     Rule(
         "trajectory_stride",
-        lambda spec, structure: spec.task in ("md", "geo_opt", "cell_opt", "neb"),
-        "只有会走多步的任务才写轨迹（单点 / 频率没有轨迹文件）",
+        lambda spec, structure: (spec.task in MOTION_TASKS
+                                  and bool(spec.motion_trajectory_print)),
+        lambda spec, structure: (
+            "只有会走多步的任务才写轨迹（单点 / 频率 / 能带 / NEB 没有 "
+            "`&MOTION/&PRINT/TRAJECTORY`）"
+            if spec.task not in MOTION_TASKS else
+            "关掉了「写轨迹」（`&MOTION/&PRINT/TRAJECTORY` 整段不会出现）"
+        ),
         "MOTION/PRINT/TRAJECTORY/EACH",
+    ),
+    # ---- the coordinate trajectory (&MOTION/&PRINT/TRAJECTORY) ----------- #
+    Rule(
+        "motion_trajectory_print",
+        lambda spec, structure: spec.task in MOTION_TASKS,
+        "轨迹写在 `&MOTION/&PRINT/TRAJECTORY` 里，只有 MD / GEO_OPT / CELL_OPT "
+        "有 `&MOTION/&PRINT`；单点 / 频率 / 能带 / NEB 没有轨迹文件",
+        "MOTION/PRINT/TRAJECTORY",
+        flags=("--no-trajectory",),
+    ),
+    Rule(
+        "motion_trajectory_format",
+        lambda spec, structure: (spec.task in MOTION_TASKS
+                                  and bool(spec.motion_trajectory_print)),
+        lambda spec, structure: (
+            "轨迹只写在 `&MOTION/&PRINT/TRAJECTORY` 里（MD / GEO_OPT / CELL_OPT）"
+            if spec.task not in MOTION_TASKS else
+            "关掉了「写轨迹」（`&MOTION/&PRINT/TRAJECTORY` 整段不会出现）："
+            "FORMAT 没有地方挂"
+        ),
+        "MOTION/PRINT/TRAJECTORY/FORMAT",
+        flags=("--trajectory-format",),
     ),
     # ---- the per-step force trajectory (the "frc file") -------------------- #
     # `_motion_print()` is the only writer of &MOTION/&PRINT/&FORCES and it is

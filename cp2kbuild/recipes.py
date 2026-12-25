@@ -757,6 +757,12 @@ class Spec:
     #: format (freq task)
     molden_vib: bool = True
     trajectory_stride: int = 10
+    #: ``&MOTION/&PRINT/TRAJECTORY``: the coordinate trajectory ("pos" file,
+    #: `<project>-pos-1.xyz`).  On by default, as it always was.
+    motion_trajectory_print: bool = True
+    #: FORMAT of that trajectory: None = CP2K's default XMOL (``.xyz``); the
+    #: other choices are PDB (``.pdb``), DCD (``.dcd``), XYZ, EXTXYZ, ATOMIC.
+    motion_trajectory_format: str | None = None
     #: ``&DFT/&PRINT/&MO_CUBES``: HOMO/LUMO (or any orbital) as a Gaussian cube,
     #: for VMD/VESTA/gOpenMol - the quickest way to *see* a frontier orbital
     print_mo_cubes: bool = False
@@ -2848,12 +2854,15 @@ def _motion_print(spec: Spec, periodic: bool) -> Section:
         if spec.restart_backups is not None:
             restart.set("BACKUP_COPIES", int(spec.restart_backups))
         print_section.add(restart)
-    trajectory = Section("TRAJECTORY", "ON")
-    each = Section("EACH")
-    each.set(spec.task.upper() if spec.task != "md" else "MD",
-             int(spec.trajectory_stride))
-    trajectory.add(each)
-    print_section.add(trajectory)
+    if spec.motion_trajectory_print:
+        trajectory = Section("TRAJECTORY", "ON")
+        each = Section("EACH")
+        each.set(spec.task.upper() if spec.task != "md" else "MD",
+                 int(spec.trajectory_stride))
+        trajectory.add(each)
+        if spec.motion_trajectory_format:
+            trajectory.set("FORMAT", spec.motion_trajectory_format.upper())
+        print_section.add(trajectory)
     if spec.motion_forces_print:
         # the per-step force trajectory: <project>-frc-1.xyz (the "frc file").
         # The middle name "frc" is hard-wired in CP2K (write_trajectory with

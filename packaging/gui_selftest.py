@@ -213,6 +213,8 @@ def main() -> int:
         generate.w_thermostat_timecon.setValue(100.0)
         generate.w_barostat_timecon.setValue(500.0)
         generate.w_trajectory_stride.setValue(10)
+        generate.w_motion_trajectory.setChecked(True)
+        generate.w_motion_trajectory_format.setCurrentIndex(0)
         generate.w_thermostat_region.setCurrentIndex(0)      # GLOBAL
         generate.w_md_temp_kind.setChecked(False)
         generate.w_md_temp_kind_every.setValue(10)
@@ -1295,10 +1297,75 @@ def main() -> int:
           "单点能的输入里不会出现 &MOTION")
     set_task("md")
     pump(80)
+    # the force-trajectory box lives in 「5. 输出」 too: its values must be read
+    # for GEO_OPT/CELL_OPT as well (not only the MD page, where it used to be)
+    generate.w_motion_forces.setChecked(True)
+    pump(300)
+    set_task("geo_opt")
+    pump(400)
+    check("&MOTION" in gui_text() and "per-step forces" in gui_text(),
+          "GEO_OPT 下「写每步受力」也写进 &MOTION/&PRINT/&FORCES")
+    generate.w_motion_forces.setChecked(False)
+    pump(200)
     generate.reset_defaults()
     pump(80)
     check(not generate.w_motion_forces.isChecked(),
           "「恢复默认」把受力轨迹开关关掉，和命令行默认一致")
+
+    # ------------------------------------------------------------------ #
+    # 轨迹（&MOTION/&PRINT/TRAJECTORY）：GEO_OPT / CELL_OPT 也能控制
+    # ------------------------------------------------------------------ #
+    print("\n== 轨迹（坐标输出：-pos-1.xyz）==")
+
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("geo_opt")
+    pump(400)
+    check(generate.w_motion_trajectory.isVisibleTo(generate)
+          and generate.w_motion_trajectory.isEnabled()
+          and generate.w_trajectory_stride.isEnabled(),
+          "GEO_OPT 下「5. 输出」里的轨迹控件可见、可用（不再只在 MD 页）")
+    check("&TRAJECTORY ON" in gui_text() and "GEO_OPT 10" in gui_text(),
+          "GEO_OPT 默认写出 &TRAJECTORY ON + EACH GEO_OPT 10")
+    generate.w_trajectory_stride.setValue(5)
+    generate.w_motion_trajectory_format.setCurrentIndex(
+        [i for i in range(generate.w_motion_trajectory_format.count())
+         if generate.w_motion_trajectory_format.itemData(i) == "DCD"][0])
+    pump(400)
+    text = gui_text()
+    check("GEO_OPT 5" in text and "FORMAT DCD" in text,
+          "轨迹间隔 5 / DCD 写进 GEO_OPT 的 &TRAJECTORY")
+    check("pos-1.dcd" in generate.trajectory_hint.text(),
+          f"轨迹提示里写出文件名：{generate.trajectory_hint.text()[:70]!r}")
+    compare("GEO_OPT 轨迹 DCD + 间隔 5",
+            ["new", "--task", "geo_opt", "--structure", SILICON,
+             "--trajectory-stride", "5", "--trajectory-format", "DCD", "--stdout"])
+    generate.w_motion_trajectory.setChecked(False)
+    pump(400)
+    check("&TRAJECTORY" not in gui_text(),
+          "关掉「写轨迹」后 &TRAJECTORY 整段不出现")
+    check(not generate.w_trajectory_stride.isEnabled()
+          and not generate.w_motion_trajectory_format.isEnabled(),
+          "关掉后轨迹间隔/格式变灰")
+    compare("GEO_OPT 不写轨迹",
+            ["new", "--task", "geo_opt", "--structure", SILICON,
+             "--no-trajectory", "--stdout"])
+    # 单点能没有 &MOTION/&PRINT；CELL_OPT 也有这个控件
+    set_task("energy")
+    pump(400)
+    check(not generate.w_motion_trajectory.isEnabled(),
+          "ENERGY 没有 &MOTION/&PRINT：轨迹开关变灰")
+    set_task("cell_opt")
+    pump(400)
+    check(generate.w_motion_trajectory.isEnabled(),
+          "CELL_OPT 也能用轨迹控件")
+    generate.w_motion_trajectory.setChecked(True)
+    generate.reset_defaults()
+    pump(300)
+    check(generate.w_motion_trajectory.isChecked()
+          and generate.w_trajectory_stride.value() == 10
+          and generate.w_motion_trajectory_format.currentData() is None,
+          "「恢复默认」把轨迹开关/间隔/格式清回默认（写、10 步、XMOL）")
 
     # ------------------------------------------------------------------ #
     # 氘代（H→D）：只改核质量 → 元素/基组不变，但能换来 1 fs 的 AIMD 步长

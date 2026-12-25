@@ -339,7 +339,7 @@ GUI 上是「2. 任务与参数」里的「写分子轨道（&MO_MOLDEN）」，
 CP2K 里大部分参数在别处是**静默无效**的：`ADDED_MOS` 在 OT 路线下不被读、`&MIXING` 不写进 OT 的输入、
 `TIMECON` 没有恒温器就没处放、`INTENSITIES` 对周期体系不支持、`&EXT_RESTART` 对单点毫无作用……
 "我明明设了它却没生效"几乎都出在这里。所以工具把**条件集中成一张表**（`cp2kbuild/couplings.py` 的 `RULES`，
-共 171 条，每条都附手册页面或 CP2K 源码文件作为依据，渲染版见 `packaging/couplings.md`），三处共用：
+共 173 条，每条都附手册页面或 CP2K 源码文件作为依据，渲染版见 `packaging/couplings.md`），三处共用：
 
 - **界面**：用不上的控件**灰掉**，并在该行的「?」里写清**当前**为什么用不上 + 依据；
   换任务 / 换 SCF 路线 / 换周期性 / 换系综时实时重算（不是一次性判断）。
@@ -1113,7 +1113,8 @@ python -m cp2kbuild new --help
 | `&COORD/SCALED`（分数坐标） | ✅ | `--scaled-coords` | 文献/CIF 给的分数坐标直接贴，不用换算；需要晶胞 |
 | `&THERMOSTAT/&NOSE\|&CSVR` TIMECON | ✅ | `--thermostat-timecon` | 100–1000 fs；太小会把真实振动动力学搅乱 |
 | `&BAROSTAT` TIMECON | ✅ | `--barostat-timecon` | 取恒温器的 5–10 倍；太小把晶胞压塌 |
-| `&TRAJECTORY/&EACH`（轨迹间隔） | ✅ | `--trajectory-stride` | 相邻帧的间隔要明显小于最快运动周期 |
+| `&MOTION/&PRINT/TRAJECTORY`（写轨迹：坐标） | ✅ 第 5 节「输出」→「写轨迹」+「轨迹格式」 | `--no-trajectory`（关掉）/ `--trajectory-format` | **默认写**；`<项目名>-pos-1.xyz`（`pos` 是 CP2K `write_trajectory` 写死的中间名；DCD 是 `.dcd`、PDB 是 `.pdb`）。**MD / GEO_OPT / CELL_OPT 三种任务共用**（以前只在 MD 页上有「轨迹间隔」，GEO_OPT 下看不到）；单点/频率/能带/NEB 没有 `&MOTION/&PRINT`，开关自动变灰 |
+| `&TRAJECTORY/&EACH`（轨迹间隔） | ✅ | `--trajectory-stride` | 相邻帧的间隔要明显小于最快运动周期；关掉「写轨迹」后变灰 |
 | `&MD` 升温/降温（退火） | ✅ | `--temperature-ramp` `--temperature-annealing` `--annealing` `--annealing-cell` `--langevin-gamma` `--restart-temperature-annealing` | CP2K 只有"每步乘一个因子"；填起始/目标温度 + 步数，工具算因子并卡住系综（详见「AIMD 升温 / 降温」） |
 | 元动力学（`&COLVAR` / `&METADYN`） | ✅ MD 页上的可折叠块（PLUMED 路线另有 `plumed.dat` 预览页） | `--metadyn` `--meta-plumed` `--meta-plumed-draft` `--meta-hill-height` `--meta-nt-hills` `--meta-wt` `--meta-delta-t` `--meta-min-disp` `--meta-tail-cutoff` `--meta-lagrange` `--meta-langevin` `--meta-print-every` `--no-meta-print` `--cv` `--metavar` | 只在 MD 任务里生效（别的任务页上它不出现）；`DO_HILLS` 默认 F、`WW` 默认 0.1 都改成合理值（详见「元动力学（metadynamics）」） |
 | ↳ PLUMED 专用表（同一条路线） | ✅ 长度单位 / 偏置哪些 CV / 标签 / RESTART / ADAPTIVE+SIGMA_MIN/MAX / METAD 其他关键字 / 接触型 CV 生成器 / 把选中的相加 / 读回 `plumed.dat` | `--plumed-cv` `--plumed-wall` `--plumed-line` `--plumed-free-where` `--plumed-pace` `--plumed-height` `--plumed-sigma` `--plumed-biasfactor` `--plumed-temp` `--plumed-units` `--plumed-label` `--plumed-restart` `--plumed-adaptive` `--plumed-sigma-min` `--plumed-sigma-max` `--plumed-extra` `--plumed-contact` `--plumed-import` `--plumed-args` `--plumed-print`/`--no-plumed-print` | 单位串大小写、`SUM` 只吃一个向量、`ADAPTIVE` 的单 σ 与每-CV 的 `SIGMA_MIN/MAX`、`RESTART` 找不到 hills 会致命——这些都替你写对或当场点出来（详见上面那张表） |

@@ -843,6 +843,8 @@ PREVIEW_PATH_FALLBACKS = {
     "md_energy_print": "MOTION/MD/PRINT/ENERGY",
     "thermostat_temp_print": "MOTION/MD/PRINT/THERMOSTAT",
     "print_forces": "FORCE_EVAL/PRINT/FORCES",
+    "motion_trajectory_print": "MOTION/PRINT/TRAJECTORY",
+    "motion_trajectory_format": "MOTION/PRINT/TRAJECTORY/FORMAT",
     "motion_forces_print": "MOTION/PRINT/FORCES",
     "motion_forces_format": "MOTION/PRINT/FORCES/FORMAT",
     "motion_forces_unit": "MOTION/PRINT/FORCES/UNIT",
@@ -1714,10 +1716,6 @@ class GenerateTab(QWidget):
             self.w_barostat_timecon.setRange(1.0, 100000.0)
             self.w_barostat_timecon.setValue(500.0)
             self.w_barostat_timecon.setSuffix(" fs")
-            self.w_trajectory_stride = QSpinBox()
-            self.w_trajectory_stride.setRange(1, 1000000)
-            self.w_trajectory_stride.setValue(10)
-            self.w_trajectory_stride.setSuffix(" 步")
             # ---- one thermostat or one per region ---- #
             self.w_thermostat_region = QComboBox()
             for label, value in THERMOSTAT_REGIONS:
@@ -1785,7 +1783,6 @@ class GenerateTab(QWidget):
             form_row(form, "md_pressure", "压力", self.w_md_pressure)
             form_row(form, "thermostat_timecon", "恒温器耦合", self.w_thermostat_timecon)
             form_row(form, "barostat_timecon", "恒压器耦合", self.w_barostat_timecon)
-            form_row(form, "trajectory_stride", "轨迹间隔", self.w_trajectory_stride)
             form_row(form, "seed", "随机数种子", self.w_seed)
             form.addRow(section_label(
                 "升温 / 降温（单段：只影响「保存」的那一份输入）"))
@@ -2266,6 +2263,8 @@ class GenerateTab(QWidget):
             "thermostat_timecon": self.w_thermostat_timecon,
             "barostat_timecon": self.w_barostat_timecon,
             "trajectory_stride": self.w_trajectory_stride,
+            "motion_trajectory_print": self.w_motion_trajectory,
+            "motion_trajectory_format": self.w_motion_trajectory_format,
             "motion_forces_print": self.w_motion_forces,
             "motion_forces_format": self.w_motion_forces_format,
             "motion_forces_unit": self.w_motion_forces_unit,
@@ -4788,6 +4787,37 @@ class GenerateTab(QWidget):
         form_row(form, "out", "输出文件", out_holder)
         self._write_back_group(form)
 
+        # ---- trajectory: &MOTION/&PRINT/TRAJECTORY (the "pos" file) ----------- #
+        # Used to live on the MD page only, so a GEO_OPT / CELL_OPT run had no
+        # control at all although the generator writes the same section for all
+        # three tasks.  Here it is shared; the coupling table greys it out for
+        # tasks without &MOTION/&PRINT.
+        self.w_motion_trajectory = QCheckBox(
+            "写轨迹（&MOTION/&PRINT/TRAJECTORY）")
+        self.w_motion_trajectory.setChecked(True)
+        check_row(form, "motion_trajectory_print", self.w_motion_trajectory)
+        self.w_motion_trajectory_format = QComboBox()
+        for label, value in (("默认（XMOL → .xyz）", None), ("XMOL", "XMOL"),
+                             ("XYZ", "XYZ"), ("EXTXYZ", "EXTXYZ"),
+                             ("DCD（.dcd）", "DCD"), ("PDB（.pdb）", "PDB"),
+                             ("ATOMIC", "ATOMIC")):
+            self.w_motion_trajectory_format.addItem(label, value)
+        form_row(form, "motion_trajectory_format", "轨迹格式",
+                 self.w_motion_trajectory_format)
+        self.w_trajectory_stride = QSpinBox()
+        self.w_trajectory_stride.setRange(1, 1000000)
+        self.w_trajectory_stride.setValue(10)
+        self.w_trajectory_stride.setSuffix(" 步")
+        form_row(form, "trajectory_stride", "轨迹间隔", self.w_trajectory_stride)
+        self.trajectory_hint = hint_label()
+        form.addRow(self.trajectory_hint)
+        self.w_motion_trajectory.toggled.connect(self._trajectory_changed)
+        self.w_motion_trajectory_format.currentIndexChanged.connect(
+            self._trajectory_changed)
+        self.w_trajectory_stride.valueChanged.connect(self._trajectory_changed)
+        self.w_project.textChanged.connect(self._trajectory_changed)
+        self._trajectory_changed()
+
         # ---- cube files ------------------------------------------------------ #
         self.w_mo_cubes = QCheckBox()
         self.w_mo_cubes_nhomo = QSpinBox()
@@ -4954,6 +4984,31 @@ class GenerateTab(QWidget):
                             "写进主输出）。", "warning")
         else:
             set_hint(self.motion_forces_hint, text)
+
+    def _trajectory_changed(self, *_args) -> None:
+        """Say what the coordinate-trajectory switch writes, and where."""
+        if not hasattr(self, "trajectory_hint"):
+            return
+        if not self.w_motion_trajectory.isChecked():
+            set_hint(self.trajectory_hint,
+                     "不写坐标轨迹（`&MOTION/&PRINT/TRAJECTORY` 整段不会出现）。")
+            return
+        fmt = self.w_motion_trajectory_format.currentData() or "XMOL"
+        extension = {"DCD": ".dcd", "PDB": ".pdb"}.get(fmt, ".xyz")
+        name = self.project_name()
+        task = self.task_combo.currentData()
+        level = "MD" if task == "md" else str(task).upper()
+        text = (f"会写 `{name}-pos-1{extension}`（FORMAT {fmt}）：每 {level} "
+                f"{self.w_trajectory_stride.value()} 步一帧。"
+                "`pos` 是 CP2K `write_trajectory` 写死的中间名，"
+                "扩展名跟 FORMAT 走（XMOL/XYZ/EXTXYZ/ATOMIC 是 .xyz，"
+                "DCD 是 .dcd，PDB 是 .pdb）。")
+        if task not in ("md", "geo_opt", "cell_opt"):
+            set_hint(self.trajectory_hint,
+                     text + " ⚠ 当前任务没有 `&MOTION/&PRINT`，这个开关不会生效。",
+                     "warning")
+        else:
+            set_hint(self.trajectory_hint, text)
 
     def _cubes_changed(self, on: bool) -> None:
         """The cube detail rows only matter while their switch is on."""
@@ -5853,6 +5908,8 @@ class GenerateTab(QWidget):
         self.w_thermostat_timecon.setValue(100.0)
         self.w_barostat_timecon.setValue(500.0)
         self.w_trajectory_stride.setValue(10)
+        self.w_motion_trajectory.setChecked(True)
+        self.w_motion_trajectory_format.setCurrentIndex(0)
         self.w_motion_forces.setChecked(False)
         self.w_motion_forces_format.setCurrentIndex(0)
         self.w_motion_forces_unit.setCurrentIndex(0)
@@ -6214,6 +6271,14 @@ class GenerateTab(QWidget):
                 spec.kpoint_grid = None
                 spec.kpoint_spacing = self.w_kpoint_spacing.value()
 
+        # the trajectory controls live in 「5. 输出」 and apply to every motion
+        # task (MD / GEO_OPT / CELL_OPT) - not only the MD page
+        spec.trajectory_stride = self.w_trajectory_stride.value()
+        spec.motion_trajectory_print = self.w_motion_trajectory.isChecked()
+        spec.motion_trajectory_format = self.w_motion_trajectory_format.currentData()
+        spec.motion_forces_print = self.w_motion_forces.isChecked()
+        spec.motion_forces_format = self.w_motion_forces_format.currentData()
+        spec.motion_forces_unit = self.w_motion_forces_unit.currentData()
         if task == "energy":
             spec.print_forces = self.w_print_forces.isChecked()
             spec.print_mulliken = self.w_print_mulliken.isChecked()
@@ -6266,10 +6331,6 @@ class GenerateTab(QWidget):
         spec.seed = self.w_seed.value() or None
         spec.thermostat_timecon = self.w_thermostat_timecon.value()
         spec.barostat_timecon = self.w_barostat_timecon.value()
-        spec.trajectory_stride = self.w_trajectory_stride.value()
-        spec.motion_forces_print = self.w_motion_forces.isChecked()
-        spec.motion_forces_format = self.w_motion_forces_format.currentData()
-        spec.motion_forces_unit = self.w_motion_forces_unit.currentData()
         spec.thermostat_region = self.w_thermostat_region.currentData()
         spec.md_temp_kind_print = self.w_md_temp_kind.isChecked()
         spec.md_temp_kind_every = self.w_md_temp_kind_every.value()
@@ -6452,6 +6513,8 @@ class GenerateTab(QWidget):
         self._update_kpoint_hint()      # the k-point table feeds this too
         if hasattr(self, "_motion_forces_changed"):
             self._motion_forces_changed()
+        if hasattr(self, "_trajectory_changed"):
+            self._trajectory_changed()
         if self.structure_error:
             # clear the text so "保存" can never write a stale file that no
             # longer matches what the preview shows

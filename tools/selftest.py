@@ -1811,6 +1811,36 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         failures += 1
         print("  FAIL 对角化路线 + &MO_CUBES NLUMO -1 没补 ADDED_MOS（不会写出空轨道立方体）")
 
+    # ---- 轨迹 &MOTION/&PRINT/TRAJECTORY：GEO_OPT / CELL_OPT 也能控制 -------- #
+    # 用户报过：GEO_OPT 任务下没有轨迹打印的控件。生成器一直都在写这段（只是被
+    # 藏在 MD 页上）；现在开关/间隔/格式都在「5. 输出」里，三种任务共用。
+    geo_def = render_document(
+        build(Spec(task="geo_opt", structure=silicon, trajectory_stride=5),
+              index).sections, title="t", notes=[])
+    geo_off = render_document(
+        build(Spec(task="geo_opt", structure=silicon,
+                   motion_trajectory_print=False), index).sections,
+        title="t", notes=[])
+    geo_dcd = render_document(
+        build(Spec(task="geo_opt", structure=silicon,
+                   motion_trajectory_format="DCD"), index).sections,
+        title="t", notes=[])
+    if ("&TRAJECTORY ON" in geo_def and "GEO_OPT 5" in geo_def
+            and "&TRAJECTORY" not in geo_off and "FORMAT DCD" in geo_dcd):
+        print("  ok   GEO_OPT 轨迹：默认写 + EACH GEO_OPT 5，可关掉、可改 FORMAT")
+    else:
+        failures += 1
+        print("  FAIL GEO_OPT 的 &TRAJECTORY 没按开关/间隔/格式写")
+    cell_off = render_document(
+        build(Spec(task="cell_opt", structure=silicon,
+                   motion_trajectory_print=False), index).sections,
+        title="t", notes=[])
+    if "&TRAJECTORY" not in cell_off:
+        print("  ok   CELL_OPT 的轨迹也能关掉")
+    else:
+        failures += 1
+        print("  FAIL CELL_OPT 写了 &TRAJECTORY（motion_trajectory_print=False）")
+
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,
                   magnetization={"O": 2.0}, scf="DIAGONALIZATION",

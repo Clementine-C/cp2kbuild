@@ -963,7 +963,17 @@ def add_common(parser: argparse.ArgumentParser) -> None:
                         action="store_false", default=True,
                         help="freq: do not write &VIBRATIONAL_ANALYSIS/&PRINT/"
                              "&MOLDEN_VIB (the normal modes in Molden format)")
-    parser.add_argument("--trajectory-stride", type=int, default=10)
+    parser.add_argument("--trajectory-stride", type=int, default=10,
+                        help="&MOTION/&PRINT/TRAJECTORY/&EACH: write one frame "
+                             "every N MD / GEO_OPT / CELL_OPT steps (default 10)")
+    parser.add_argument("--no-trajectory", dest="motion_trajectory_print",
+                        action="store_false", default=True,
+                        help="do not write &MOTION/&PRINT/TRAJECTORY "
+                             "(no <project>-pos-1.xyz)")
+    parser.add_argument("--trajectory-format", default=None,
+                        choices=["XMOL", "XYZ", "EXTXYZ", "DCD", "PDB", "ATOMIC"],
+                        help="FORMAT of the coordinate trajectory "
+                             "(default XMOL -> .xyz)")
     parser.add_argument("--no-validate", action="store_true",
                         help="skip the validation pass on the generated input")
     parser.add_argument("--quiet", action="store_true")
@@ -1676,6 +1686,8 @@ def spec_from_args(args) -> Spec:
         print_mulliken=args.mulliken,
         print_dipole=args.print_dipole,
         trajectory_stride=args.trajectory_stride,
+        motion_trajectory_print=getattr(args, "motion_trajectory_print", True),
+        motion_trajectory_format=getattr(args, "trajectory_format", None),
         motion_forces_print=bool(getattr(args, "motion_forces_print", False)),
         motion_forces_format=getattr(args, "motion_forces_format", None),
         motion_forces_unit=getattr(args, "motion_forces_unit", None),

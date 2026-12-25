@@ -2,7 +2,7 @@
 
 鼠标悬浮在界面上任意「?」上就会显示下面这些内容；带手册链接的「?」还可以点击直接打开对应的手册页。
 
-共 215 条。
+共 217 条。
 
 ## 结构
 
@@ -857,6 +857,27 @@ SCF 的电荷混合方式与参数。工具默认写 BROYDEN_MIXING：
 • 写太密 → 文件巨大（几万步的 MD 能到 GB 级），I/O 拖慢计算；
 • 写太疏 → 后处理（RDF、扩散、振动谱）频率分辨率不够，甚至时间相关函数算不准。
 经验：轨迹里相邻帧的间隔（步数 × 时间步长）要明显小于你关心的最快运动周期；做振动分析时通常要每步都写。
+
+## motion_trajectory_print
+
+*标识*：`motion_trajectory_print`
+
+**坐标轨迹（pos 文件）**：`&MOTION/&PRINT/TRAJECTORY ON`，CP2K 在 **MD / 几何优化（GEO_OPT）/ 晶胞优化（CELL_OPT）** 里每走 N 步写一帧原子坐标，文件名 `<项目名>-pos-1.xyz`（`pos` 是 `write_trajectory` 里默认的中间名，扩展名跟 FORMAT 走）。
+**默认打开**（和工具原来的行为一致）。关掉整段 `&TRAJECTORY` 就不会写进输入。
+这个块在「5. 输出」里，**MD / GEO_OPT / CELL_OPT 都能用**（以前只放在 MD 页，GEO_OPT 下看不到）；单点 / 频率 / 能带 / NEB 没有 `&MOTION/&PRINT`，开关会自动变灰。
+写法：`&MOTION/&PRINT/TRAJECTORY ON` + `&EACH/<任务> <间隔>`。想控制写多密看「轨迹间隔」。
+
+## motion_trajectory_format
+
+*标识*：`motion_trajectory_format`
+
+坐标轨迹文件的格式（`&MOTION/&PRINT/TRAJECTORY FORMAT`）。
+• **默认（XMOL）** → `<项目名>-pos-1.xyz`：标准 XYZ（每帧一个坐标块），VMD / ASE / 自己的脚本都能读；
+• **XYZ / EXTXYZ** → 还是 `.xyz`，EXTXYZ 带标准列名与晶胞；
+• **DCD** → `<项目名>-pos-1.dcd`，二进制轨迹（VMD 最常用）；
+• **PDB** → `<项目名>-pos-1.pdb`；
+• **ATOMIC** → CP2K 的内部文本格式。
+只有勾了「写轨迹」才写 FORMAT。
 
 ## motion_forces_print
 

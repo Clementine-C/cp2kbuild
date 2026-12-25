@@ -2,7 +2,7 @@
 
 `cp2kbuild/couplings.py` 里的 `RULES` 是唯一来源：界面按它灰掉用不上的控件（原因写在该行的「?」上）、命令行按它对「给了却不会生效」的参数发警告、`tools/selftest.py` 逐条验证（每条都要能找到一个让它失效的输入、给出对应标志时会警告、默认值不误报）。
 
-共 171 条（其中 9 条是**界面/库独有**：命令行已冻结，没有对应开关，表里写「—」）。每一行都附了依据（手册页面或 CP2K 源码文件）。
+共 173 条（其中 9 条是**界面/库独有**：命令行已冻结，没有对应开关，表里写「—」）。每一行都附了依据（手册页面或 CP2K 源码文件）。
 
 | 参数（Spec 字段） | 命令行 | 只在……时生效 | 依据 |
 |---|---|---|---|
@@ -146,7 +146,9 @@
 | `pressure` | `--pressure` | 压力是 `&BAROSTAT` 的关键字，只有改变晶胞的系综才有它 | `MOTION/MD/BAROSTAT/PRESSURE` |
 | `thermostat_timecon` | `--thermostat-timecon` | TIMECON 是 NOSE / CSVR 恒温器的关键字（GLE / AD_LANGEVIN / NONE 没有它） | `MOTION/MD/THERMOSTAT/NOSE/TIMECON` |
 | `barostat_timecon` | `--barostat-timecon` | 它是 `&BAROSTAT` 的关键字，只有改变晶胞的系综才有 `&BAROSTAT` | `MOTION/MD/BAROSTAT/TIMECON` |
-| `trajectory_stride` | `--trajectory-stride` | 只有会走多步的任务才写轨迹（单点 / 频率没有轨迹文件） | `MOTION/PRINT/TRAJECTORY/EACH` |
+| `trajectory_stride` | `--trajectory-stride` | （随任务/取值变化，见实现） | `MOTION/PRINT/TRAJECTORY/EACH` |
+| `motion_trajectory_print` | `--no-trajectory` | 轨迹写在 `&MOTION/&PRINT/TRAJECTORY` 里，只有 MD / GEO_OPT / CELL_OPT 有 `&MOTION/&PRINT`；单点 / 频率 / 能带 / NEB 没有轨迹文件 | `MOTION/PRINT/TRAJECTORY` |
+| `motion_trajectory_format` | `--trajectory-format` | （随任务/取值变化，见实现） | `MOTION/PRINT/TRAJECTORY/FORMAT` |
 | `motion_forces_print` | `--motion-forces` | 受力轨迹写在 `&MOTION/&PRINT/&FORCES` 里，只有 MD / GEO_OPT / CELL_OPT 有 `&MOTION/&PRINT`；单点的力用「打印受力」（`&FORCE_EVAL/&PRINT/&FORCES`，写进主输出） | `MOTION/PRINT/FORCES` |
 | `motion_forces_format` | `--motion-forces-format` | （随任务/取值变化，见实现） | `MOTION/PRINT/FORCES/FORMAT` |
 | `motion_forces_unit` | `--motion-forces-unit` | （随任务/取值变化，见实现） | `MOTION/PRINT/FORCES/UNIT` |

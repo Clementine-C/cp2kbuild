@@ -829,6 +829,27 @@ HELP: dict[str, Help] = {
         "甚至时间相关函数算不准。\n"
         "经验：轨迹里相邻帧的间隔（步数 × 时间步长）要明显小于你关心的"
         "最快运动周期；做振动分析时通常要每步都写。"),
+    # ---- 坐标轨迹（-pos-1.xyz）：MD / GEO_OPT / CELL_OPT 共用 ------------- #
+    "motion_trajectory_print": Help(
+        "**坐标轨迹（pos 文件）**：`&MOTION/&PRINT/TRAJECTORY ON`，CP2K 在 "
+        "**MD / 几何优化（GEO_OPT）/ 晶胞优化（CELL_OPT）** 里每走 N 步写一帧原子坐标，"
+        "文件名 `<项目名>-pos-1.xyz`（`pos` 是 `write_trajectory` 里默认的中间名，"
+        "扩展名跟 FORMAT 走）。\n"
+        "**默认打开**（和工具原来的行为一致）。关掉整段 `&TRAJECTORY` 就不会写进输入。\n"
+        "这个块在「5. 输出」里，**MD / GEO_OPT / CELL_OPT 都能用**（以前只放在 MD 页，"
+        "GEO_OPT 下看不到）；单点 / 频率 / 能带 / NEB 没有 `&MOTION/&PRINT`，"
+        "开关会自动变灰。\n"
+        "写法：`&MOTION/&PRINT/TRAJECTORY ON` + `&EACH/<任务> <间隔>`。"
+        "想控制写多密看「轨迹间隔」。"),
+    "motion_trajectory_format": Help(
+        "坐标轨迹文件的格式（`&MOTION/&PRINT/TRAJECTORY FORMAT`）。\n"
+        "• **默认（XMOL）** → `<项目名>-pos-1.xyz`：标准 XYZ（每帧一个坐标块），"
+        "VMD / ASE / 自己的脚本都能读；\n"
+        "• **XYZ / EXTXYZ** → 还是 `.xyz`，EXTXYZ 带标准列名与晶胞；\n"
+        "• **DCD** → `<项目名>-pos-1.dcd`，二进制轨迹（VMD 最常用）；\n"
+        "• **PDB** → `<项目名>-pos-1.pdb`；\n"
+        "• **ATOMIC** → CP2K 的内部文本格式。\n"
+        "只有勾了「写轨迹」才写 FORMAT。"),
     # ---- 受力轨迹（用户说的 frc 文件） ------------------------------------ #
     "motion_forces_print": Help(
         "**受力轨迹（frc 文件）**：`&MOTION/&PRINT/&FORCES ON`，CP2K 在 "
