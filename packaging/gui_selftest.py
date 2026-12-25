@@ -3049,6 +3049,26 @@ def main() -> int:
           "对角化 + SMEAR → 混合参数仍然可编辑（&MIXING 与展宽无关）")
     generate.w_smearing.setChecked(False)
 
+    # LEVEL_SHIFT is an &SCF keyword (not inside &DIAGONALIZATION): it used to be
+    # buried in the collapsed 「3.2 SCF 路线细节」 under the diagonalisation group,
+    # so it was invisible on the default OT route.  Now it sits next to the other
+    # SCF knobs and is greyed (with the reason) when the route resolves to OT.
+    set_scf("auto")
+    pump(80)
+    check(generate.w_level_shift.isVisibleTo(generate.method_box)
+          and not generate.w_level_shift.isEnabled(),
+          "LEVEL_SHIFT 在主的 SCF 区（不用展开 3.2、不用先切路线），OT 下变灰")
+    set_scf("DIAGONALIZATION")
+    pump(80)
+    check(generate.w_level_shift.isEnabled(),
+          "选对角化路线后 LEVEL_SHIFT 可直接编辑")
+    generate.w_level_shift.setText("0.2")
+    pump(80)
+    check("LEVEL_SHIFT 0.2" in gui_text(),
+          "LEVEL_SHIFT 0.2 写进了输入")
+    generate.w_level_shift.clear()
+    pump(80)
+
     set_task("band")
     check(generate.diag_box.isVisibleTo(details),
           "「自动」+ 能带 → 自动判成对角化（要未占据轨道）")

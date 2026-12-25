@@ -2032,7 +2032,6 @@ class GenerateTab(QWidget):
         diag_form = QFormLayout(self.diag_box)
         diag_form.setLabelAlignment(Qt.AlignRight)
         form_row(diag_form, "diag_algorithm", "ALGORITHM", self.w_diag_algorithm)
-        form_row(diag_form, "level_shift", "LEVEL_SHIFT", self.w_level_shift)
         layout.addWidget(self.diag_box)
 
         # reacting to the route *and* to the sub-parameters (smearing goes
@@ -3952,6 +3951,12 @@ class GenerateTab(QWidget):
         outer_label_box.addWidget(HelpBadge(HELP["outer_eps_scf"]))
         outer_label_box.addStretch(1)
         form.addRow(outer_label, outer_holder)
+        # LEVEL_SHIFT lives on &SCF (not inside &DIAGONALIZATION), and it used to
+        # sit in the foldable 「3.2 SCF 路线细节」 under the diagonalisation group -
+        # which is collapsed (and hidden unless the route is diagonalisation), so
+        # people never found it.  Here it is next to the other SCF knobs; the
+        # coupling table greys it out when the route resolves to OT and says why.
+        form_row(form, "level_shift", "LEVEL_SHIFT", self.w_level_shift)
         form_row(form, "qs_method", "Quickstep 方法（&QS）", self.w_qs_method)
         form_row(form, "ngrids", "NGRIDS", self.w_ngrids)
         eps_default_row = QHBoxLayout()

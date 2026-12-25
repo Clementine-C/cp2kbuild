@@ -391,7 +391,7 @@ CP2K 里大部分参数在别处是**静默无效**的：`ADDED_MOS` 在 OT 路�
 | `PRECONDITIONER` 改成 FULL_KINETIC/FULL_SINGLE/… | `ENERGY_GAP` 灰掉——只有 **FULL_ALL** 和 **FULL_SINGLE_INVERSE** 会读这个值 |
 | `MINIMIZER` 改成 CG/SD | `SAFE_DIIS` 灰掉（没有 DIIS 步要过滤） |
 | `LINESEARCH` 改成 NONE/ADAPT | `STEPSIZE` 灰掉（不做线搜索） |
-| `LEVEL_SHIFT` | 只在对角化框里出现（源码里只在 `qs_scf_diagonalization.F` 用到） |
+| `LEVEL_SHIFT` | 就在**主 SCF 区**（「外层 SCF」下一行，不用展开 3.2、不用先切路线），OT 路线下变灰并写明原因——它在 `&SCF` 上而不是 `&DIAGONALIZATION` 里（源码里只在 `qs_scf_diagonalization.F` 用到）；只是旧位置藏在对角化框里，默认看不到 |
 
 每个灰掉的框，它那一行的「?」里会写明**为什么现在用不上**。
 
