@@ -1107,7 +1107,7 @@ python -m cp2kbuild new --help
 | `QS/METHOD` | ✅ | `--qs-method` | 只在全电子或研究芯电子时才用 GAPW（贵 2–5 倍） |
 | `MGRID/NGRIDS` | ✅ | `--ngrids` | 默认 4；改了要重做 CUTOFF/REL_CUTOFF 收敛 |
 | `SCF/ADDED_MOS` | ✅ | `--added-mos` | 对角化（k 点/SMEAR/能带/PDOS）时必须够，否则费米面附近不准 |
-| `SCF/&SMEAR` + 电子温度 | ✅ | `--smearing` `--electronic-temperature` | 金属/小带隙必用；开了会自动切对角化，`&MIXING` **照样写**（展宽只改占据数） |
+| `SCF/&SMEAR` + 电子温度 | ✅ | `--smearing` `--electronic-temperature` | 金属/小带隙必用；SCF 为「自动」时开了会自动切对角化（`&MIXING` **照样写**，展宽只改占据数）；**显式选 OT 时仍可勾**——CP2K 支持 OT 配分数占据，工具自动补 `&OT ROTATION T` + `ADDED_MOS`，校验器给 warning |
 | `SCF/IGNORE_CONVERGENCE_FAILURE` | ✅ | `--ignore-convergence-failure` | 只比较**差值**时能用；要绝对能量、力、应力、MD 时不能用 |
 | `SCF/&MIXING` 的 α/缓冲/β | ✅ | `--mixing-alpha` `--mixing-nbuffer` `--mixing-beta` | 振荡就调小 α；金属常要 β；只在对角化路线生效（含 SMEAR） |
 | `&COORD/SCALED`（分数坐标） | ✅ | `--scaled-coords` | 文献/CIF 给的分数坐标直接贴，不用换算；需要晶胞 |
@@ -1796,7 +1796,7 @@ python -m cp2kbuild validate job.inp --json      :: 机器可读
 | `&KIND MAGNETIZATION` 与 `&BS` | 两者同时给 → 报错：CP2K 直接中止（`qs_kind_types.F`："BS Section is in conflict with non-zero magnetization for this atom kind"） |
 | 多重网格自洽性 | `REL_CUTOFF > CUTOFF` 时最细网格无法承载单位高斯 → 警告 |
 | cutoff 偏小 | 相对基组给出提示 |
-| SMEAR 与 OT 冲突 | `SMEAR` 必须走 `DIAGONALIZATION`；`SMEAR` 需要 `ADDED_MOS > 0`（`&OT OFF` 之类被关掉的块不计入；值由预处理器决定的场合跳过判断） |
+| SMEAR 与 OT | OT + SMEAR 但没写 `&OT ROTATION T` → **error**（OT 描述不了分数占据）；OT + SMEAR + `ROTATION T` → **warning**（能跑，但很少见，标准做法是 `DIAGONALIZATION`；工具会自己补 `ROTATION T`）。`SMEAR` 需要 `ADDED_MOS > 0`（`&OT OFF` 之类被关掉的块不计入；值由预处理器决定的场合跳过判断） |
 | k 点需要周期性 | 非周期晶胞配 `&KPOINTS` |
 | `RUN_TYPE` 与 `&MOTION` | `RUN_TYPE GEO_OPT` 却没写 `&MOTION &GEO_OPT`（会用默认优化器，给提示）；`RUN_TYPE ENERGY` 配了 `&MOTION &MD`（会被静默忽略 → 警告） |
 | MD 系综 | `NVT`/`NPT_I`/`NPT_F`/`NPE_*` 缺 `&THERMOSTAT`；改变晶胞的系综缺 `&BAROSTAT`；`TIMESTEP` 过大；`GLE` 缺 S/A 矩阵 |

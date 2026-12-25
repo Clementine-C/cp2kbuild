@@ -1131,6 +1131,37 @@ def main() -> int:
           "显式选对角化后混合参数恢复可编辑")
     set_scf("auto")
 
+    # ---- 显式 OT + SMEAR：复选框仍能勾，工具补 ROTATION T / ADDED_MOS，给 warning -- #
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("energy")
+    set_scf("OT")
+    pump(400)
+    check(generate.w_smearing.isEnabled(),
+          "显式选 OT 后 SMEAR 复选框仍可勾（不是灰的）")
+    generate.w_smearing.setChecked(True)
+    pump(400)
+    text = gui_text()
+    check("&SMEAR" in text and "ROTATION T" in text and "ADDED_MOS" in text,
+          "OT + SMEAR 写出 &SMEAR、&OT ROTATION T、ADDED_MOS")
+    check("0 错误" in generate.summary.text() and "1 警告" in generate.summary.text(),
+          f"OT + SMEAR 是 warning 不是 error：{generate.summary.text()[:60]!r}")
+    check("显式 OT" in generate.smearing_badge.toolTip(),
+          "smear 行的「?」会说明：显式 OT 时 SMEAR 照样写、自动补 ROTATION T")
+    compare("显式 OT + SMEAR",
+            ["new", "--task", "energy", "--structure", SILICON,
+             "--scf", "OT", "--smearing", "--stdout"])
+    check("OT" in generate.route_label.text().replace("<b>", "")
+          .replace("</b>", ""),
+          f"路线标签仍显示 OT：{generate.route_label.text()[:50]!r}")
+    # 「自动」下开 SMEAR 会自动判成对角化（不走 OT）
+    set_scf("auto")
+    pump(400)
+    check("DIAGONALIZATION" in generate.route_label.text()
+          and generate.w_smearing.isEnabled(),
+          "SCF 选「自动」时开 SMEAR → 自动判成 DIAGONALIZATION（复选框仍可用）")
+    generate.w_smearing.setChecked(False)
+
     reset_gui()
     # 12. MD coupling constants and the trajectory stride
     generate.load_from_path(SILICON)

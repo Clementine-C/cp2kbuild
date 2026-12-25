@@ -2159,6 +2159,21 @@ class GenerateTab(QWidget):
             self.mixing_badge.setToolTip(HELP["mixing"].tooltip() + (
                 "\n\n当前走 OT：`&MIXING` 不会被写进输入文件。"
                 if uses_ot else ""))
+        # SMEAR is allowed on the OT route as well (it needs &OT ROTATION T,
+        # which the generator adds by itself); say so on the row's "?" instead
+        # of letting the generic help text ("自动会切到对角化") mislead
+        if hasattr(self, "smearing_badge"):
+            note = HELP["smearing"].tooltip()
+            if uses_ot and smearing:
+                note += (
+                    "\n\n当前 SCF 路线是显式 OT：`&SMEAR` 照样写——CP2K 支持 OT 配"
+                    "分数占据，工具会自动加 `&OT ROTATION T` 和 `ADDED_MOS`；校验器给一条"
+                    " warning（标准做法仍是 DIAGONALIZATION）。")
+            elif uses_ot:
+                note += ("\n\n当前走 OT：这时勾上 SMEAR 仍按 OT 写（工具自动加 "
+                         "`&OT ROTATION T` / `ADDED_MOS`），校验器会给 warning；"
+                         "SCF 选「自动」时开 SMEAR 才会自动判成 DIAGONALIZATION。")
+            self.smearing_badge.setToolTip(note)
         self._apply_couplings()
         # the k-point group explains itself relative to this route
         self._update_kpoint_hint()
@@ -3923,6 +3938,8 @@ class GenerateTab(QWidget):
             "留空 = 用 <项目名>-RESTART.wfn（上一次算完写的）")
         self.w_scf_guess.currentTextChanged.connect(self._scf_guess_changed)
         self.w_smearing = QCheckBox("SMEAR（金属 / 小带隙）")
+        # keep the badge: the tooltip says whether the current route is OT/SMEAR
+        self.smearing_badge = HelpBadge(HELP["smearing"])
         self.w_electronic_temperature = QDoubleSpinBox()
         self.w_electronic_temperature.setRange(50.0, 20000.0)
         self.w_electronic_temperature.setSingleStep(100.0)
@@ -4041,7 +4058,7 @@ class GenerateTab(QWidget):
         guess_holder = QWidget()
         guess_holder.setLayout(guess_row)
         form_row(form, "scf_guess", "初始波函数 / 文件", guess_holder)
-        check_row(form, "smearing", self.w_smearing)
+        check_row(form, "smearing", self.w_smearing, badge=self.smearing_badge)
         form_row(form, "electronic_temperature", "电子温度",
                  self.w_electronic_temperature)
         form_row(form, "smear_method", "展宽方法", self.w_smear_method)
