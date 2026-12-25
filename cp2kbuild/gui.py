@@ -923,6 +923,67 @@ def locate_preview_line(text: str, path: str) -> int | None:
     return None
 
 
+def preview_paths(text: str) -> list[list[str] | None]:
+    """For every line of a rendered input: the CP2K path it belongs to.
+
+    A section opener (``&MGRID``) or a keyword line (``CUTOFF 400``) gets its
+    own path; a comment, a blank line or a preprocessor line gets ``None`` (the
+    caller uses its neighbours).
+    """
+    out: list[list[str] | None] = []
+    stack: list[str] = []
+    for raw in text.splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith(("#", "@")):
+            out.append(None)
+            continue
+        opener = RE_PREVIEW_SECTION.match(raw)
+        if opener:
+            token = opener.group(1).upper()
+            if token == "END" or token.startswith("END "):
+                if stack:
+                    stack.pop()
+                out.append(list(stack) if stack else None)
+                continue
+            stack.append(token)
+            out.append(list(stack))
+            continue
+        out.append(list(stack) + [stripped.split()[0].upper()])
+    return out
+
+
+def field_for_preview_path(parts: list[str], fields: dict[str, str]) -> str | None:
+    """Which form field owns a CP2K path (``fields``: field -> path string).
+
+    Exact matches win (``.../MGRID/CUTOFF`` -> ``cutoff``); otherwise the
+    deepest field whose path is an ancestor of the clicked one - a line inside
+    ``&MIXING`` that is not a field's own keyword still lands on the mixing
+    controls.  ``None`` when nothing is that close.
+    """
+    if not parts:
+        return None
+    wanted = [part.upper() for part in parts]
+    best: str | None = None
+    best_len = -1
+    for field, path in fields.items():
+        candidate = [part.upper() for part in str(path).split("/") if part]
+        if candidate == wanted:
+            return field
+        if len(candidate) < len(wanted) and candidate == wanted[:len(candidate)]:
+            if len(candidate) > best_len:
+                best, best_len = field, len(candidate)
+    return best
+
+
+#: Section openers that own a whole group of controls rather than one field
+#: (the SCF route is a pair of boxes, the k-point block is a checkable group).
+PREVIEW_SECTION_WIDGETS = {
+    "FORCE_EVAL/DFT/KPOINTS": "kpoint_box",
+    "FORCE_EVAL/DFT/SCF/OT": "ot_box",
+    "FORCE_EVAL/DFT/SCF/DIAGONALIZATION": "diag_box",
+}
+
+
 def form_row(form: QFormLayout, key: str | None, label: str,
              widget: QWidget, badge: "HelpBadge | None" = None) -> QWidget:
     """Add a form row; a "?" badge appears next to the label when help exists."""
@@ -1123,6 +1184,10 @@ class GenerateTab(QWidget):
         self.structure: Structure | None = None
         self.structure_error: str | None = None
         self.text = ""
+        #: True while the code itself moves the preview cursor (setPlainText,
+        #: _flash_preview_line): the reverse direction (preview -> form) must
+        #: ignore those or the two jumps would fight each other
+        self._suppress_preview_sync = False
         self._badge_cache: dict[QWidget, HelpBadge] = {}
         self._badge_base: dict[HelpBadge, str] = {}
 
@@ -1252,6 +1317,10 @@ class GenerateTab(QWidget):
         self.preview.setReadOnly(True)
         self.preview.setFont(mono_font())
         self.preview.setLineWrapMode(QPlainTextEdit.NoWrap)
+        # clicking a line scrolls the form to the control it came from; the
+        # programmatic cursor moves of _flash_preview_line are suppressed by
+        # _preview_clicked (they are the opposite direction)
+        self.preview.cursorPositionChanged.connect(self._preview_clicked)
         self.preview_stack.addWidget(self.preview)
         self.plumed_preview = QPlainTextEdit()
         self.plumed_preview.setReadOnly(True)
@@ -5355,11 +5424,68 @@ class GenerateTab(QWidget):
         widget = self._import_widgets().get(field)
         if widget is None:
             return
+        self._jump_to_widget(widget)
+
+    def _jump_to_widget(self, widget: QWidget) -> None:
+        """Scroll the form to ``widget`` and flash its background for a moment."""
         self.form_scroll.ensureWidgetVisible(widget, 40, 60)
-        widget.setFocus(Qt.OtherFocusReason)
+        if isinstance(widget, QGroupBox):
+            # a group box: its title is still clickable, but a group never takes
+            # focus itself - just make sure it is on screen
+            widget.raise_()
+        else:
+            widget.setFocus(Qt.OtherFocusReason)
         previous = widget.styleSheet()
         widget.setStyleSheet("background-color:#fff3cd;")
         QTimer.singleShot(1400, lambda: widget.setStyleSheet(previous))
+
+    # -- 反向：在预览里点某一行，左边滚到那个控件 ------------------------- #
+    def _preview_clicked(self) -> None:
+        """The user put the cursor on a preview line: show its control.
+
+        The programmatic ``setTextCursor`` of :meth:`_flash_preview_line` (the
+        other direction) is ignored - it would make the two directions fight.
+        """
+        if getattr(self, "_suppress_preview_sync", False):
+            return
+        widget = self._preview_target(self.preview.textCursor().blockNumber())
+        if widget is not None:
+            self._jump_to_widget(widget)
+
+    def _preview_target(self, line: int) -> QWidget | None:
+        """The control that produced preview ``line`` (0-based), or ``None``."""
+        text = self.text or self.preview.toPlainText()
+        paths = preview_paths(text)
+        if not paths:
+            return None
+        line = max(0, min(line, len(paths) - 1))
+        parts = paths[line]
+        if parts is None:
+            # a comment / blank / @line: use the nearest meaningful line, forward
+            # first so a section header comment lands on what it introduces
+            for offset in range(1, len(paths)):
+                for index in (line + offset, line - offset):
+                    if 0 <= index < len(paths) and paths[index]:
+                        parts = paths[index]
+                        break
+                if parts is not None:
+                    break
+        if not parts:
+            return None
+        fields = {}
+        widgets = self._import_widgets()
+        for field in widgets:
+            path = preview_path_for_field(field)
+            if path:
+                fields[field] = path
+        field = field_for_preview_path(parts, fields)
+        if field is not None:
+            return widgets.get(field)
+        # an opener that owns a group of controls rather than one field
+        attribute = PREVIEW_SECTION_WIDGETS.get("/".join(parts))
+        if attribute:
+            return getattr(self, attribute, None)
+        return None
 
     def project_name(self) -> str:
         """PROJECT_NAME: the field, else ``cp2k``.
@@ -5963,7 +6089,14 @@ class GenerateTab(QWidget):
         """Replace the preview text without losing where the user was reading."""
         bar = self.preview.verticalScrollBar()
         offset = bar.value()
-        self.preview.setPlainText(text)
+        # replacing the text moves the cursor to line 0, which emits
+        # cursorPositionChanged - that must not be mistaken for the user clicking
+        # line 0 (it would scroll the form to whatever line 0 maps to)
+        self._suppress_preview_sync = True
+        try:
+            self.preview.setPlainText(text)
+        finally:
+            self._suppress_preview_sync = False
         if offset:
             bar.setValue(min(offset, bar.maximum()))
 
@@ -6013,7 +6146,13 @@ class GenerateTab(QWidget):
         if not block.isValid():
             return
         cursor = QTextCursor(block)
-        self.preview.setTextCursor(cursor)
+        # the cursor move is this direction; _preview_clicked (the reverse one)
+        # must not jump the form back while we are following a control edit
+        self._suppress_preview_sync = True
+        try:
+            self.preview.setTextCursor(cursor)
+        finally:
+            self._suppress_preview_sync = False
         self.preview.ensureCursorVisible()
         selection = QTextEdit.ExtraSelection()
         selection.format.setBackground(QColor("#fff3bf"))

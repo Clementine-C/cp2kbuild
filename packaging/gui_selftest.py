@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from PySide6.QtCore import QEventLoop, QTimer  # noqa: E402
+from PySide6.QtGui import QTextCursor  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox,  # noqa: E402
                                QDoubleSpinBox, QLineEdit, QListWidget,
                                QPlainTextEdit, QPushButton, QSpinBox,
@@ -3181,6 +3182,61 @@ def main() -> int:
     check("PRINT_LEVEL HIGH" in generate.preview.textCursor().block().text(),
           f"改打印级别后定位到 PRINT_LEVEL："
           f"{generate.preview.textCursor().block().text().strip()!r}")
+
+    # ---- 反向：在预览里点一行，左边滚到生成它的那个控件 ------------------ #
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("energy")
+    pump(400)
+    generate.refresh()
+    pump(200)
+
+    def click_preview(substring: str) -> str:
+        """Move the preview cursor like a click; return the clicked line text."""
+        lines = generate.preview.toPlainText().splitlines()
+        index = next((i for i, line in enumerate(lines) if substring in line), -1)
+        if index < 0:
+            return "(not found)"
+        generate.form_scroll.verticalScrollBar().setValue(0)
+        generate.preview.setTextCursor(
+            QTextCursor(generate.preview.document().findBlockByNumber(index)))
+        pump(350)
+        return lines[index]
+
+    click_preview("MAX_SCF")
+    check("fff3cd" in generate.w_max_scf.styleSheet(),
+          "点预览里的 MAX_SCF 行 → 左边的 MAX_SCF 框滚出来并闪一下")
+    click_preview("CUTOFF [Ry]")
+    check("fff3cd" in generate.w_cutoff.styleSheet(),
+          "点预览里的 CUTOFF 行 → 左边滚到 CUTOFF 框")
+    click_preview("PROJECT_NAME")
+    check("fff3cd" in generate.w_project.styleSheet(),
+          "点预览里的 PROJECT_NAME 行 → 左边滚到「工程名」框")
+    click_preview("&END MGRID")
+    check(generate.form_scroll.verticalScrollBar().value() >= 0,
+          "点 &END 行不报错（退到它所在的那一段）")
+
+    # 点「&KPOINTS」段头 → 滚到「布里渊区采样」那个可勾选组
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("energy")
+    generate.kpoint_box.setChecked(True)
+    pump(400)
+    generate.refresh()
+    pump(200)
+    click_preview("&KPOINTS")
+    check("fff3cd" in generate.kpoint_box.styleSheet(),
+          "点预览里的 &KPOINTS 段头 → 左边滚到「布里渊区采样」组并闪一下")
+    generate.kpoint_box.setChecked(False)
+    pump(120)
+
+    # 程序化刷新（替换预览文本）不能让左边乱跳：光标回到第 0 行只是 setPlainText
+    # 的副作用，不是用户点的
+    bar_before = generate.form_scroll.verticalScrollBar().value()
+    generate.refresh()
+    pump(300)
+    check(generate.form_scroll.verticalScrollBar().value() == bar_before,
+          "程序化刷新不会把左边表单滚到别处（setPlainText 的光标移动被忽略）")
 
     # ------------------------------------------------------------------ #
     # 升温 / 降温：勾选框算出因子，界面与命令行（--temperature-ramp）必须一致
