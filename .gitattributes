@@ -11,3 +11,4 @@
 *.json binary
 *.png  binary
 *.exe  binary
+*.bat text eol=crlf

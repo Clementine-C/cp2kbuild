@@ -53,3 +53,7 @@ desktop.ini
 # manual_db_2026_2.json is included (26 MB, needed at run time); the older one is
 # optional - rebuild either with python tools/build_db.py --src <cp2k>/src.
 cp2kbuild/data/manual_db_2025_1.json
+
+# ---- 本地启动脚本（不属于程序本体）----
+# run_gui.bat：双击用源码启动界面（pythonw -m cp2kbuild gui），不进仓库
+run_gui.bat

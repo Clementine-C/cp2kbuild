@@ -1074,7 +1074,7 @@ cp2kbuild.cmd new --help
 python -m cp2kbuild new --help
 ```
 
-八个子命令：`new`（按任务生成输入）、`ramp`（写多段温度程序：保持/升温/降温的分段接力）、`scan`（写官方那套 CUTOFF/REL_CUTOFF 脚本，模板来自现有参数或已有输入）、`mmcheck`（经典 MD 的坐标/拓扑核对）、`validate`（校验已有输入）、`info`（看本机基组/赝势）、`keyword`（查手册关键字）、`db`（手册库信息）。
+九个子命令：`new`（按任务生成输入）、`ramp`（写多段温度程序：保持/升温/降温的分段接力）、`scan`（写官方那套 CUTOFF/REL_CUTOFF 脚本，模板来自现有参数或已有输入）、`mmcheck`（经典 MD 的坐标/拓扑核对）、`validate`（校验已有输入）、`info`（看本机基组/赝势）、`keyword`（查手册关键字）、`db`（手册库信息）、`gui`（启动界面，需要 PySide6）。
 
 也可以 `pip install -e .` 之后直接用 `cp2kbuild`。
 

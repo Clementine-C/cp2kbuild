@@ -301,6 +301,20 @@ def build_parser() -> argparse.ArgumentParser:
     db.add_argument("--src", default=None, help="CP2K src/ directory (repeatability)")
     db.add_argument("--workers", type=int, default=8)
 
+    # ---- gui ---------------------------------------------------------- #
+    # documented since the first README (`python -m cp2kbuild gui`) but the
+    # subcommand was never registered - only the `cp2kbuild-gui` console script
+    # existed.  Lazy import: the console never needs PySide6.
+    gui = sub.add_parser(
+        "gui", help="start the graphical interface (needs PySide6)",
+        description="Start the PySide6 interface. Install it with "
+                    '`pip install -e ".[gui]"` if PySide6 is missing.')
+    gui.add_argument("--data-dir", default=None,
+                     help="CP2K data directory (basis sets and potentials)")
+    gui.add_argument("--selftest", nargs="?", const="gui_selftest.json",
+                     default=None, metavar="REPORT",
+                     help="run the headless interface self-test and write REPORT")
+
     return parser
 
 
@@ -2370,6 +2384,25 @@ def _configure_output() -> None:
             pass
 
 
+def cmd_gui(args) -> int:
+    """Start the PySide6 interface (``python -m cp2kbuild gui``).
+
+    Imported lazily: the console package works without PySide6 installed.
+    """
+    try:
+        from . import gui as gui_module
+    except ImportError as exc:       # noqa: BLE001 - tell the user what to install
+        print("error: 图形界面需要 PySide6（pip install -e \".[gui]\"）。"
+              f"导入失败：{exc}", file=sys.stderr)
+        return 1
+    argv = []
+    if getattr(args, "data_dir", None):
+        argv += ["--data-dir", args.data_dir]
+    if getattr(args, "selftest", None) is not None:
+        argv += ["--selftest", args.selftest]
+    return gui_module.main(argv)
+
+
 def main(argv: list[str] | None = None) -> int:
     _configure_output()
     parser = build_parser()
@@ -2392,6 +2425,7 @@ def main(argv: list[str] | None = None) -> int:
         "info": cmd_info,
         "keyword": cmd_keyword,
         "db": cmd_db,
+        "gui": cmd_gui,
     }
     try:
         return handlers[args.command](args)

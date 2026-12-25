@@ -4011,6 +4011,20 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         print(f"  ok   {count} 条「界面独有」字段在 CLI 解析器里确实没有开入"
               "（couplings.md 写「—」）")
 
+    # `python -m cp2kbuild gui` has been in the README since the start while the
+    # subcommand did not exist (only the `cp2kbuild-gui` console script did).
+    try:
+        gui_args = parser.parse_args(["gui", "--data-dir", "X", "--selftest", "r.json"])
+        ok_gui = (gui_args.command == "gui" and gui_args.data_dir == "X"
+                  and gui_args.selftest == "r.json")
+    except SystemExit:
+        ok_gui = False
+    if ok_gui:
+        print("  ok   `python -m cp2kbuild gui` 是一个真的子命令（README 写得起）")
+    else:
+        failures += 1
+        print("  FAIL `gui` 子命令没有注册（README 写的 `python -m cp2kbuild gui` 跑不起来）")
+
     # ... and the other way round: the switch a warning names must really exist.
     # Only ``all_flags()[0]`` matters - the derived ``--no-<field>`` companion is
     # an internal probe (the parser often has no such option, which is fine), but
