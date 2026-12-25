@@ -3154,17 +3154,33 @@ def main() -> int:
     check(generate.preview_hint.isVisible(),
           "预览区标出了「改动左侧控件会自动重算」")
 
-    # a live refresh must not yank the reader back to the top
+    # a control edit scrolls the preview to the line that control produced;
+    # a *programmatic* refresh (no control changed) must still leave the scroll
+    # position alone
     bar = generate.preview.verticalScrollBar()
-    if bar.maximum() > 0:
-        bar.setValue(bar.maximum() // 2)
-        parked = bar.value()
-        generate.w_max_scf.setValue(23)
-        pump(400)
-        check(bar.value() == parked,
-              f"自动重算后预览的滚动位置不变（{parked} → {bar.value()}）")
-    else:
-        check(False, "预览区没有滚动条，没法检查滚动位置是否被重置")
+    generate.w_max_scf.setValue(23)
+    pump(400)
+    cursor_line = generate.preview.textCursor().block().text().strip()
+    check("MAX_SCF" in cursor_line
+          and "已定位" in generate.preview_hint.text(),
+          f"改 MAX_SCF 后预览定位到那一行：{cursor_line!r} / "
+          f"{generate.preview_hint.text()!r}")
+    parked = bar.value()
+    generate.refresh()          # programmatic: nothing was edited
+    pump(200)
+    check(bar.value() == parked,
+          f"程序化刷新（没有动控件）不动预览的滚动位置（{parked} → {bar.value()}）")
+    # other controls: a keyword deep in the input, a checkbox, a text field
+    generate.w_project.setText("locate_me")
+    pump(400)
+    check("PROJECT_NAME locate_me" in generate.preview.textCursor().block().text(),
+          f"改工程名后定位到 PROJECT_NAME："
+          f"{generate.preview.textCursor().block().text().strip()!r}")
+    generate.w_print_level.setCurrentText("HIGH")
+    pump(400)
+    check("PRINT_LEVEL HIGH" in generate.preview.textCursor().block().text(),
+          f"改打印级别后定位到 PRINT_LEVEL："
+          f"{generate.preview.textCursor().block().text().strip()!r}")
 
     # ------------------------------------------------------------------ #
     # 升温 / 降温：勾选框算出因子，界面与命令行（--temperature-ramp）必须一致

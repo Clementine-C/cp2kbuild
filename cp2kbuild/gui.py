@@ -24,7 +24,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (QAction, QColor, QDesktopServices, QFont, QFontDatabase,
-                           QIcon, QKeySequence, QPainter, QPixmap)
+                           QIcon, QKeySequence, QPainter, QPixmap, QTextCursor,
+                           QTextFormat)
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox,
                                QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
                                QFormLayout, QFrame,
@@ -34,7 +35,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter,
                                QStackedWidget, QStatusBar, QStyledItemDelegate,
                                QTabWidget, QTableWidget, QTableWidgetItem, QTextBrowser,
-                               QToolButton, QVBoxLayout, QWidget)
+                               QTextEdit, QToolButton, QVBoxLayout, QWidget)
 
 from . import __version__
 from .cn_glossary import TERMS, is_chinese, lookup as cn_lookup, search as cn_search
@@ -794,6 +795,134 @@ def configured_workdir(settings: QSettings | None) -> Path | None:
     return path if path.is_dir() else None
 
 
+# --------------------------------------------------------------------------- #
+# following the preview: a control's output, located in the rendered input
+# --------------------------------------------------------------------------- #
+#: a section opener line of the rendered input (``&DFT``, ``&KIND Fe``, ``&PRINT``)
+RE_PREVIEW_SECTION = re.compile(r"^[ \t]*&([A-Za-z0-9_.\-]+)\b(.*)$")
+
+
+#: Fields whose output is a *section* or a merged/derived value rather than one
+#: keyword the import table knows about.  Same path syntax as above; the last
+#: element may be a section or a keyword.
+PREVIEW_PATH_FALLBACKS = {
+    "task": "GLOBAL/RUN_TYPE",
+    "functional": "FORCE_EVAL/DFT/XC/XC_FUNCTIONAL",
+    "dispersion": "FORCE_EVAL/DFT/XC/VDW_POTENTIAL",
+    "scf": "FORCE_EVAL/DFT/SCF",
+    "smearing": "FORCE_EVAL/DFT/SCF/SMEAR",
+    "kpoint_grid": "FORCE_EVAL/DFT/KPOINTS/SCHEME",
+    "kpoint_scheme": "FORCE_EVAL/DFT/KPOINTS/SCHEME",
+    "kpoint_points": "FORCE_EVAL/DFT/KPOINTS/KPOINT",
+    "kpoint_gamma_centered": "FORCE_EVAL/DFT/KPOINTS/GAMMA_CENTERED",
+    "kpoint_full_grid": "FORCE_EVAL/DFT/KPOINTS/FULL_GRID",
+    "kpoint_symmetry": "FORCE_EVAL/DFT/KPOINTS/SYMMETRY",
+    "kpoint_verbose": "FORCE_EVAL/DFT/KPOINTS/VERBOSE",
+    "kpoint_units": "FORCE_EVAL/DFT/KPOINTS/UNITS",
+    "lattice": "FORCE_EVAL/SUBSYS/CELL",
+    "vacuum": "FORCE_EVAL/SUBSYS/CELL",
+    "scaled_coords": "FORCE_EVAL/SUBSYS/COORD",
+    "wfn_restart_file": "FORCE_EVAL/DFT/SCF/WFN_RESTART_FILE_NAME",
+    "wfn_restart_print": "FORCE_EVAL/DFT/SCF/PRINT/RESTART",
+    "wfn_restart_level": "FORCE_EVAL/DFT/SCF/PRINT/RESTART/EACH",
+    "ext_restart_file": "EXT_RESTART",
+    "ext_restart_take": "EXT_RESTART",
+    "thermostat_timecon": "MOTION/MD/THERMOSTAT",
+    "md_energy_print": "MOTION/MD/PRINT/ENERGY",
+    "thermostat_temp_print": "MOTION/MD/PRINT/THERMOSTAT",
+    "print_forces": "FORCE_EVAL/PRINT/FORCES",
+    "print_mulliken": "FORCE_EVAL/DFT/PRINT/MULLIKEN",
+    "print_dipole": "FORCE_EVAL/DFT/PRINT/DIPOLE",
+    "mm_ff_file": "FORCE_EVAL/MM/FORCEFIELD",
+    "mm_lj": "FORCE_EVAL/MM/FORCEFIELD/NONBONDED",
+    "mm_element_lj": "FORCE_EVAL/MM/FORCEFIELD/NONBONDED",
+    "mm_molecules": "FORCE_EVAL/SUBSYS/TOPOLOGY/MOL_SET",
+}
+
+
+def preview_path_for_field(field: str) -> str | None:
+    """The CP2K path a form field writes to: ``FORCE_EVAL/DFT/MGRID/CUTOFF``.
+
+    Two tables already know this: :data:`importinp.RULES` (field -> section
+    path + keyword, used to read an existing input back) and the help entries
+    (manual section + keyword).  Using them keeps the mapping in one place -
+    a new control that can be imported or has help is located automatically.
+    """
+    if field in PREVIEW_PATH_FALLBACKS:
+        return PREVIEW_PATH_FALLBACKS[field]
+    from .helptext import HELP
+    from .importinp import RULES
+
+    for rule in RULES:
+        if rule.field == field and getattr(rule, "keyword", None):
+            return "/".join([*rule.path, rule.keyword])
+    entry = HELP.get(field)
+    if entry is None:
+        return None
+    section = getattr(entry, "section", None)
+    keyword = getattr(entry, "keyword", None)
+    if section and keyword:
+        return f"{section}/{keyword}"
+    return None
+
+
+def locate_preview_line(text: str, path: str) -> int | None:
+    """0-based line of ``path`` inside a rendered CP2K input, or ``None``.
+
+    ``path`` is the last element being either a keyword inside a section
+    (``FORCE_EVAL/DFT/MGRID/CUTOFF``) or a section itself (``.../KPOINTS``,
+    ``.../PRINT/MO_CUBES``).  When the keyword was not written - a default left
+    out, or a control that currently has no effect - the deepest section that
+    *is* there is returned instead, so the preview still moves to the right
+    neighbourhood rather than staying where it was.
+    """
+    parts = [part.upper() for part in str(path).split("/") if part]
+    if not parts:
+        return None
+    lines = text.splitlines()
+    section_line = None
+    keyword_line = None
+    stack: list[str] = []
+    for index, line in enumerate(lines):
+        opener = RE_PREVIEW_SECTION.match(line)
+        if opener:
+            token = opener.group(1).upper()
+            if token == "END" or token.startswith("END "):
+                if stack:
+                    stack.pop()
+                continue
+            stack.append(token)
+            if stack == parts and section_line is None:
+                section_line = index
+            continue
+        if stack == parts[:-1]:
+            stripped = line.strip()
+            if stripped and not stripped.startswith(("#", "@")):
+                if stripped.split()[0].upper() == parts[-1] and keyword_line is None:
+                    keyword_line = index
+    if keyword_line is not None:
+        return keyword_line
+    if section_line is not None:
+        return section_line
+    # not written: the closest surviving ancestor section
+    for depth in range(len(parts) - 1, 0, -1):
+        prefix = parts[:depth]
+        stack = []
+        for index, line in enumerate(lines):
+            opener = RE_PREVIEW_SECTION.match(line)
+            if not opener:
+                continue
+            token = opener.group(1).upper()
+            if token == "END" or token.startswith("END "):
+                if stack:
+                    stack.pop()
+                continue
+            stack.append(token)
+            if stack == prefix:
+                return index
+    return None
+
+
 def form_row(form: QFormLayout, key: str | None, label: str,
              widget: QWidget, badge: "HelpBadge | None" = None) -> QWidget:
     """Add a form row; a "?" badge appears next to the label when help exists."""
@@ -1004,6 +1133,9 @@ class GenerateTab(QWidget):
         self.timer.setSingleShot(True)
         self.timer.setInterval(120)
         self.timer.timeout.connect(self.refresh)
+        #: the control the user just edited; refresh() scrolls the preview to the
+        #: line it produced, then clears it (see _follow_preview)
+        self._locate_source: QWidget | None = None
         self._connect_live_updates()
         self._route_changed()          # show the block of the active route
         self._task_changed()           # ... and the page of the active task
@@ -3399,6 +3531,9 @@ class GenerateTab(QWidget):
             self._set_widget_value(self.w_scf, "DIAGONALIZATION")
             self._kpoint_note = ("已把 SCF 路线从 **OT** 改成 **DIAGONALIZATION**："
                                  "CP2K 的 OT 不能算 k 点（会直接中止）。")
+        # the group box is not one of the widgets the live-update walk connects,
+        # so remember it here: refresh() scrolls the preview to &KPOINTS
+        self._locate_source = self.kpoint_box
         # the route label, the OT/diagonalisation boxes, the coupling greying and
         # this group's own hint all follow from the route, so one call updates all
         self._route_changed()
@@ -4697,6 +4832,15 @@ class GenerateTab(QWidget):
             # we are filling the coordinate file from the structure: that is not
             # a user edit, so do not schedule a refresh for it
             return
+        # remember which control changed: refresh() uses it to scroll the preview
+        # to the line that control produced (QObject.sender() is only valid while
+        # the slot runs, which is exactly here)
+        try:
+            sender = self.sender()
+        except Exception:       # noqa: BLE001 - not called from a signal
+            sender = None
+        if isinstance(sender, QWidget):
+            self._locate_source = sender
         self.schedule()
 
     def _task_changed(self) -> None:
@@ -5823,6 +5967,70 @@ class GenerateTab(QWidget):
         if offset:
             bar.setValue(min(offset, bar.maximum()))
 
+    # -- 「改了左边的控件，右边就跳到我改出来的那一行」 -------------------- #
+    def _field_for_widget(self, widget: QWidget) -> str | None:
+        """The Spec field a control (or the small holder around it) sets."""
+        widgets = self._import_widgets()
+        reverse = {id(control): field for field, control in widgets.items()}
+        probe: QWidget | None = widget
+        while probe is not None:
+            field = reverse.get(id(probe))
+            if field:
+                return field
+            probe = probe.parent() if isinstance(probe.parent(), QWidget) else None
+        return None
+
+    def _follow_preview(self) -> None:
+        """Scroll the preview to the line the control just edited produced.
+
+        Called at the end of :meth:`refresh`; the control comes from
+        :meth:`_schedule_signal` (``QObject.sender()``).  Programmatic refreshes
+        (loading a file, switching task) carry no source and leave the scroll
+        position alone.  A field the generator did not write - a default left
+        out, or a control that currently has no effect - falls back to the
+        nearest section that *is* in the file, so the view still goes to the
+        right neighbourhood.
+        """
+        source = getattr(self, "_locate_source", None)
+        self._locate_source = None
+        if source is None or self.preview_stack.currentIndex() != 0:
+            return
+        field = self._field_for_widget(source)
+        if not field:
+            return
+        path = preview_path_for_field(field)
+        if not path:
+            return
+        line = locate_preview_line(self.text, path)
+        if line is None:
+            return
+        self._flash_preview_line(line, path, field)
+
+    def _flash_preview_line(self, line: int, path: str, field: str) -> None:
+        """Put the cursor on ``line``, scroll it into view and highlight it."""
+        document = self.preview.document()
+        block = document.findBlockByNumber(line)
+        if not block.isValid():
+            return
+        cursor = QTextCursor(block)
+        self.preview.setTextCursor(cursor)
+        self.preview.ensureCursorVisible()
+        selection = QTextEdit.ExtraSelection()
+        selection.format.setBackground(QColor("#fff3bf"))
+        selection.format.setProperty(QTextFormat.FullWidthSelection, True)
+        selection.cursor = cursor
+        self.preview.setExtraSelections([selection])
+        # the highlight is a help, not a state: fade it after a moment
+        QTimer.singleShot(1800, lambda: self.preview.setExtraSelections([]))
+        # keep the heartbeat short: a long QLabel would widen the preview header
+        # and squeeze the left-hand form (the layout test measures that)
+        from datetime import datetime
+
+        short = "/".join(path.split("/")[-2:])
+        self.preview_hint.setText(
+            f"已刷新 {datetime.now().strftime('%H:%M:%S')} · 已定位 &{short}")
+        self.preview_hint.setStyleSheet("color:#2b5680;")
+
     # -- the preview's second page (the PLUMED route) ---------------------- #
     def _preview_page_changed(self, _index: int) -> None:
         self.preview_stack.setCurrentIndex(max(0, self.preview_page.currentData()
@@ -5964,6 +6172,8 @@ class GenerateTab(QWidget):
             notes=result.notes)
         self._set_preview(self.text)
         self._fill_kinds(result)
+        # 「改了左边的控件，右边跟着滚到它写出来的那一行」
+        self._follow_preview()
         diagnostics = Validator(self.db, self.index).run(result.sections)
         # The generator's own warnings (BuildResult.warnings) are problems too, so
         # they go into the *same* table: before this they only lived in the
