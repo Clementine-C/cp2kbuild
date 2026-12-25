@@ -127,7 +127,7 @@
 | `poisson_solver` | `--poisson-solver` | 没有 &CELL 时不写 `&POISSON`（CP2K 会按 PERIODIC XYZ + 默认求解器处理） | `FORCE_EVAL/DFT/POISSON` |
 | `h_to_d` | —（界面独有） | （随任务/取值变化，见实现） | `FORCE_EVAL/SUBSYS/KIND MASS` |
 | `print_forces` | `--no-forces` | 只有单点能页面会写 `&FORCE_EVAL/&PRINT/&FORCES` | `cp2kbuild/recipes.py:force_eval_section` |
-| `print_mulliken` | `--mulliken` | Mulliken 布居只在单点能任务、且体系非周期时才请求 | `cp2kbuild/recipes.py:force_eval_section` |
+| `print_mulliken` | `--mulliken` | Mulliken 布居（打印开关）只在单点能（ENERGY）任务页上有；而且 CP2K 的 Mulliken 分析对周期体系也做（`population_analyses.F` 对每个 k 点像循环），所以周期性不再让它变灰 | `FORCE_EVAL/DFT/PRINT/MULLIKEN` |
 | `print_dipole` | `--no-dipole` | 偶极矩对完全周期体系没有意义，所以周期性体系不写 `&MOMENTS` | `cp2kbuild/recipes.py:force_eval_section` |
 | `optimizer` | `--optimizer` | 只有几何优化 / 变胞优化有优化器 | `MOTION/GEO_OPT, MOTION/CELL_OPT` |
 | `max_iter` | `--max-iter` | 只有几何优化 / 变胞优化有迭代步数 | `MOTION/GEO_OPT/MAX_ITER, MOTION/CELL_OPT/MAX_ITER` |

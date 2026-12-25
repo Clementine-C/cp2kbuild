@@ -1956,6 +1956,7 @@ CP2K 用它给输出、restart、轨迹文件命名（PROJECT-1.xyz 之类）。
 *标识*：`print_mulliken`
 
 Mulliken 布居分析。方便快速看电荷转移和自旋分布，
+周期体系（含 k 点）也可以：CP2K 的 `mulliken_population_analysis` 对每个 k 点像求和（`population_analyses.F`）。
 但基组依赖性强，**不要用它做定量结论**；要做定量分析请用 RESP 或 Hirshfeld。
 
 手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/FORCE_EVAL/DFT/PRINT/MULLIKEN.html>

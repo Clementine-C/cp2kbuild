@@ -2073,7 +2073,11 @@ def force_eval_section(spec: Spec, setup: Setup, structure: Structure | None,
     # section parameter is an *enumeration* (cp_print_key_section_create), so a
     # bare ``T`` is rejected by CP2K with "invalid value for enumeration:T".
     dft_print = Section("PRINT")
-    if spec.print_mulliken and not (structure and structure.is_periodic()):
+    # Mulliken is available for periodic cells too: CP2K's
+    # mulliken_population_analysis loops over every k-point image
+    # (population_analyses.F: "DO ic = 1, SIZE(matrix_s, 2)") and is also
+    # printed at MEDIUM level.  It was wrongly restricted to isolated systems.
+    if spec.print_mulliken:
         dft_print.add(Section("MULLIKEN", "ON"))
     if spec.print_dipole and not (structure and structure.is_periodic()):
         dft_print.add(Section("MOMENTS", "ON", comment=(

@@ -2051,6 +2051,8 @@ HELP: dict[str, Help] = {
         "FORCE_EVAL/PRINT/FORCES"),
     "print_mulliken": Help(
         "Mulliken 布居分析。方便快速看电荷转移和自旋分布，\n"
+        "周期体系（含 k 点）也可以：CP2K 的 `mulliken_population_analysis` 对每个"
+        " k 点像求和（`population_analyses.F`）。\n"
         "但基组依赖性强，**不要用它做定量结论**；"
         "要做定量分析请用 RESP 或 Hirshfeld。",
         "FORCE_EVAL/DFT/PRINT/MULLIKEN"),

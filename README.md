@@ -344,12 +344,12 @@ CP2K 里大部分参数在别处是**静默无效**的：`ADDED_MOS` 在 OT 路�
 - **界面**：用不上的控件**灰掉**，并在该行的「?」里写清**当前**为什么用不上 + 依据；
   换任务 / 换 SCF 路线 / 换周期性 / 换系综时实时重算（不是一次性判断）。
   比如走 OT 时「空轨道数」和混合参数一起变灰；开 SMEAR 后 `ENERGY_GAP`/`SAFE_DIIS` 按预条件子/最小化器
-  分别灰显；晶体上 「真空层」变灰（有晶胞就完全忽略它）、`MULLIKEN`/`MOMENTS` 变灰
-  （周期性体系不请求）、`INTENSITIES` 变灰；分子 + 真空层时「分数坐标」反而**变亮**
+  分别灰显；晶体上 「真空层」变灰（有晶胞就完全忽略它）、`MOMENTS` 变灰
+  （周期体系的偶极没有唯一值）、`INTENSITIES` 变灰；分子 + 真空层时「分数坐标」反而**变亮**
   （真空层会生成 `&CELL`，分数坐标这时才有意义）。
 - **命令行**：只对**你确实要求过**的参数发警告：
   - `--temperature 500` 配单点能 → `WARN --temperature 500.0 不会生效：目标温度是 MD 的设置。（依据：…）`
-  - `--vacuum 20` 用在晶体上、`--mulliken` 用在周期体系、`--ot-energy-gap` 配 FULL_KINETIC、
+  - `--vacuum 20` 用在晶体上、`--ot-energy-gap` 配 FULL_KINETIC、
     `--restart` 配单点能、`--thermostat NOSE` 配 NVE …… 都会点名；
   - **明确关掉的东西不提醒**：`--no-intensities` 不会警告 intensities。
 - **自测**：`tools/selftest.py` 逐条走这张表——每条规则都要能找到一个让它失效的输入、

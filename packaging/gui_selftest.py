@@ -1368,6 +1368,32 @@ def main() -> int:
           "「恢复默认」把轨迹开关/间隔/格式清回默认（写、10 步、XMOL）")
 
     # ------------------------------------------------------------------ #
+    # 单点能 + 周期体系：电荷布居（&PRINT/&MULLIKEN）复选框不该被灰掉
+    # ------------------------------------------------------------------ #
+    print("\n== 单点能的 Mulliken 电荷布居（周期体系也可以）==")
+    reset_gui()
+    generate.load_from_path(SILICON)      # silicon.xyz 带周期晶胞
+    set_task("energy")
+    pump(400)
+    check(generate.w_print_mulliken.isEnabled(),
+          "周期体系 + 单点能：电荷布居（MULLIKEN）可勾选（原来被误判成只对非周期有效）")
+    check(not generate.w_print_dipole.isEnabled(),
+          "偶极矩（MOMENTS）对周期体系仍然变灰（这个限制是对的）")
+    generate.w_print_mulliken.setChecked(True)
+    pump(300)
+    check("&MULLIKEN ON" in gui_text(), "勾上电荷布居后输入里写出 &MULLIKEN ON")
+    compare("周期体系单点能 + Mulliken",
+            ["new", "--task", "energy", "--structure", SILICON,
+             "--mulliken", "--stdout"])
+    generate.w_print_mulliken.setChecked(False)
+    pump(300)
+    check("&MULLIKEN" not in gui_text(), "取消勾选后不再写 &MULLIKEN")
+    set_task("geo_opt")
+    pump(300)
+    check(not generate.w_print_mulliken.isEnabled(),
+          "GEO_OPT 页上没有这个开关：仍然变灰（条件只剩任务）")
+
+    # ------------------------------------------------------------------ #
     # 氘代（H→D）：只改核质量 → 元素/基组不变，但能换来 1 fs 的 AIMD 步长
     # ------------------------------------------------------------------ #
     print("\n== 氘代（H→D）==")

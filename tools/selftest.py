@@ -1841,6 +1841,18 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         failures += 1
         print("  FAIL CELL_OPT 写了 &TRAJECTORY（motion_trajectory_print=False）")
 
+    # ---- 周期体系的单点能也写 Mulliken 布居（用户报：切换成单点能时复选框被灰） -- #
+    # CP2K 的 mulliken_population_analysis 对每个 k 点像循环做 P*S，
+    # 周期/孤立体系都支持；之前工具把周期性写成了"不请求"，直接丢掉。
+    mull_text = render_document(
+        build(Spec(task="energy", structure=silicon, print_mulliken=True),
+              index).sections, title="t", notes=[])
+    if "&MULLIKEN ON" in mull_text:
+        print("  ok   周期体系 + 单点能：&DFT/&PRINT/&MULLIKEN 照写（不再被周期性丢掉）")
+    else:
+        failures += 1
+        print("  FAIL 周期体系 + 单点能没写 &MULLIKEN（复选框被误灰的同一个原因）")
+
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,
                   magnetization={"O": 2.0}, scf="DIAGONALIZATION",

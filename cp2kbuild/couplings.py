@@ -650,9 +650,11 @@ RULES += (
     ),
     Rule(
         "print_mulliken",
-        lambda spec, structure: spec.task == "energy" and not _periodic(structure),
-        "Mulliken 布居只在单点能任务、且体系非周期时才请求",
-        "cp2kbuild/recipes.py:force_eval_section",
+        lambda spec, structure: spec.task == "energy",
+        "Mulliken 布居（打印开关）只在单点能（ENERGY）任务页上有；而且 CP2K 的 "
+        "Mulliken 分析对周期体系也做（`population_analyses.F` 对每个 k 点像循环），"
+        "所以周期性不再让它变灰",
+        "FORCE_EVAL/DFT/PRINT/MULLIKEN",
         flags=("--mulliken",),
     ),
     Rule(
