@@ -3947,7 +3947,8 @@ class GenerateTab(QWidget):
         self.w_electronic_temperature.setSuffix(" K")
         self.w_electronic_temperature.setEnabled(False)
         self.w_smearing.toggled.connect(self._smearing_changed)
-        self.w_ignore_convergence = QCheckBox("SCF 没收敛也继续")
+        self.w_ignore_convergence = QCheckBox(
+            "SCF 没收敛也继续（IGNORE_CONVERGENCE_FAILURE）")
         self.w_mixing_alpha = QDoubleSpinBox()
         self.w_mixing_alpha.setRange(0.0, 1.0)
         self.w_mixing_alpha.setSingleStep(0.05)
@@ -4029,6 +4030,11 @@ class GenerateTab(QWidget):
         # people never found it.  Here it is next to the other SCF knobs; the
         # coupling table greys it out when the route resolves to OT and says why.
         form_row(form, "level_shift", "LEVEL_SHIFT", self.w_level_shift)
+        # IGNORE_CONVERGENCE_FAILURE is a &SCF knob too: it used to sit after the
+        # SMEAR block, which is below the fold on a normal window, so it looked
+        # "gone".  Keep it next to the other SCF knobs and name the keyword in
+        # the label (the row's "?" explains what ignoring a failure means).
+        check_row(form, "ignore_convergence", self.w_ignore_convergence)
         form_row(form, "qs_method", "Quickstep 方法（&QS）", self.w_qs_method)
         form_row(form, "ngrids", "NGRIDS", self.w_ngrids)
         eps_default_row = QHBoxLayout()
@@ -4062,7 +4068,6 @@ class GenerateTab(QWidget):
         form_row(form, "electronic_temperature", "电子温度",
                  self.w_electronic_temperature)
         form_row(form, "smear_method", "展宽方法", self.w_smear_method)
-        check_row(form, "ignore_convergence", self.w_ignore_convergence)
 
         # two rows: four controls on one line could not fit into the panel
         # without pushing a horizontal scrollbar onto the whole form

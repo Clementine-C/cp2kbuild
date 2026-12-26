@@ -1093,6 +1093,19 @@ def main() -> int:
     compare("IGNORE_CONVERGENCE_FAILURE + SCALED",
             ["new", "--task", "energy", "--structure", SILICON, "--max-scf", "1",
              "--ignore-convergence-failure", "--scaled-coords", "--stdout"])
+    # the IGNORE_CONVERGENCE_FAILURE switch is an &SCF knob: it sits next to
+    # LEVEL_SHIFT (not after the SMEAR block, where it was below the fold and
+    # looked gone), and its label names the CP2K keyword
+    check("IGNORE_CONVERGENCE_FAILURE" in generate.w_ignore_convergence.text(),
+          "复选框的标签里写着关键字 IGNORE_CONVERGENCE_FAILURE")
+    pump(200)
+    from PySide6.QtCore import QPoint
+    y_ignore = generate.w_ignore_convergence.mapTo(generate, QPoint(0, 0)).y()
+    y_smear = generate.w_smearing.mapTo(generate, QPoint(0, 0)).y()
+    y_level = generate.w_level_shift.mapTo(generate, QPoint(0, 0)).y()
+    check(y_level < y_ignore < y_smear,
+          f"IGNORE_CONVERGENCE_FAILURE 在主 SCF 区（LEVEL_SHIFT 下、SMEAR 上）："
+          f"{y_level}/{y_ignore}/{y_smear}")
 
     reset_gui()
     # 11. smearing owns the electronic temperature and mutes the mixing knobs
@@ -1293,6 +1306,9 @@ def main() -> int:
     reset_gui()
     generate.load_from_path(SILICON)
     set_task("md")
+    # the fold state is remembered in QSettings (a user who expanded it once
+    # keeps it open), so reset it the way the other fold test does
+    generate.forces_box.set_expanded(False)
     check(not generate.w_motion_forces.isChecked()
           and isinstance(generate.forces_box, CollapsibleBox)
           and not generate.forces_box.is_expanded(),
