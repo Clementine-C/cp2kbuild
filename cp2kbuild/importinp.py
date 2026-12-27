@@ -173,6 +173,8 @@ RULES: tuple[Rule, ...] = (
     Rule("max_scf", "MAX_SCF", ("FORCE_EVAL", "DFT", "SCF"), "MAX_SCF", "int"),
     Rule("added_mos", "空轨道 ADDED_MOS", ("FORCE_EVAL", "DFT", "SCF"), "ADDED_MOS", "int"),
     Rule("level_shift", "LEVEL_SHIFT", ("FORCE_EVAL", "DFT", "SCF"), "LEVEL_SHIFT", "float"),
+    Rule("ignore_convergence_failure", "没收敛也继续",
+         ("FORCE_EVAL", "DFT", "SCF"), "IGNORE_CONVERGENCE_FAILURE", "bool"),
     Rule("smearing", "展宽 SMEAR", ("FORCE_EVAL", "DFT", "SCF", "SMEAR")),
     Rule("smear_method", "展宽方法", ("FORCE_EVAL", "DFT", "SCF", "SMEAR"), "METHOD", "upper"),
     Rule("electronic_temperature", "电子温度",

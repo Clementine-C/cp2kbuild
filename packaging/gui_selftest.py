@@ -1107,6 +1107,37 @@ def main() -> int:
           f"IGNORE_CONVERGENCE_FAILURE 在主 SCF 区（LEVEL_SHIFT 下、SMEAR 上）："
           f"{y_level}/{y_ignore}/{y_smear}")
 
+    # ---- 复选框勾选后预览也会定位：它们以前没进 "控件→字段" 的映射 ---------- #
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("energy")
+    pump(400)
+    generate.w_ignore_convergence.setChecked(True)
+    pump(400)
+    block_text = generate.preview.textCursor().block().text()
+    check("IGNORE_CONVERGENCE_FAILURE" in block_text
+          and bool(generate.preview.extraSelections())
+          and generate.w_ignore_convergence.property("lastEdited") is True,
+          f"勾 IGNORE_CONVERGENCE_FAILURE → 预览定位并高亮那一行："
+          f"{block_text.strip()!r}")
+    generate.w_ignore_convergence.setChecked(False)
+    pump(300)
+    generate.w_smearing.setChecked(True)
+    pump(400)
+    block_text = generate.preview.textCursor().block().text()
+    check("&SMEAR" in block_text,
+          f"勾 SMEAR 复选框 → 预览定位到 &SMEAR：{block_text.strip()!r}")
+    generate.w_smearing.setChecked(False)
+    pump(300)
+    # 「重启文件」：MD 任务才有 &MOTION/&PRINT 可定位
+    set_task("md")
+    pump(400)
+    generate.w_motion_restart.setChecked(False)
+    pump(400)
+    block_text = generate.preview.textCursor().block().text()
+    check("&PRINT" in block_text and not generate.w_motion_restart.isChecked(),
+          f"取消「重启文件」→ 预览退到它所在的 &PRINT 段：{block_text.strip()!r}")
+
     reset_gui()
     # 11. smearing owns the electronic temperature and mutes the mixing knobs
     generate.load_from_path(SILICON)
