@@ -1663,10 +1663,24 @@ class GenerateTab(QWidget):
             self.w_geo_trust = QLineEdit()
             self.w_geo_trust.setPlaceholderText(
                 "留空不写（BFGS 默认 0.25；LBFGS 默认 -1 = 不用），单位 Å")
+            self.w_geo_max_dr = QLineEdit()
+            self.w_geo_max_dr.setPlaceholderText("留空 = CP2K 默认 3.0E-3（a.u.）")
+            self.w_geo_rms_dr = QLineEdit()
+            self.w_geo_rms_dr.setPlaceholderText("留空 = CP2K 默认 1.5E-3（a.u.）")
+            self.w_geo_max_force = QLineEdit()
+            self.w_geo_max_force.setPlaceholderText("留空 = CP2K 默认 4.5E-4（a.u.）")
+            self.w_geo_rms_force = QLineEdit()
+            self.w_geo_rms_force.setPlaceholderText("留空 = CP2K 默认 3.0E-4（a.u.）")
             form_row(form, "geo_optimizer", "优化器", self.w_geo_optimizer)
             form_row(form, "geo_max_iter", "最大步数", self.w_geo_max_iter)
             form_row(form, "trust_radius", "步长上限 TRUST_RADIUS",
                      self.w_geo_trust)
+            form_row(form, "max_dr", "位移收敛 MAX_DR", self.w_geo_max_dr)
+            form_row(form, "rms_dr", "位移收敛 RMS_DR", self.w_geo_rms_dr)
+            form_row(form, "max_force", "受力收敛 MAX_FORCE",
+                     self.w_geo_max_force)
+            form_row(form, "rms_force", "受力收敛 RMS_FORCE",
+                     self.w_geo_rms_force)
 
         elif task == "cell_opt":
             self.w_cell_optimizer = QComboBox()
@@ -1677,6 +1691,14 @@ class GenerateTab(QWidget):
             self.w_cell_trust = QLineEdit()
             self.w_cell_trust.setPlaceholderText(
                 "留空不写（LBFGS 默认 -1 = 不用），单位 Å")
+            self.w_cell_max_dr = QLineEdit()
+            self.w_cell_max_dr.setPlaceholderText("留空 = CP2K 默认 3.0E-3（a.u.）")
+            self.w_cell_rms_dr = QLineEdit()
+            self.w_cell_rms_dr.setPlaceholderText("留空 = CP2K 默认 1.5E-3（a.u.）")
+            self.w_cell_max_force = QLineEdit()
+            self.w_cell_max_force.setPlaceholderText("留空 = CP2K 默认 4.5E-4（a.u.）")
+            self.w_cell_rms_force = QLineEdit()
+            self.w_cell_rms_force.setPlaceholderText("留空 = CP2K 默认 3.0E-4（a.u.）")
             self.w_pressure = QDoubleSpinBox()
             self.w_pressure.setRange(-1000.0, 1000.0)
             self.w_pressure.setDecimals(3)
@@ -1686,6 +1708,12 @@ class GenerateTab(QWidget):
             form_row(form, "cell_max_iter", "最大步数", self.w_cell_max_iter)
             form_row(form, "trust_radius", "步长上限 TRUST_RADIUS",
                      self.w_cell_trust)
+            form_row(form, "max_dr", "位移收敛 MAX_DR", self.w_cell_max_dr)
+            form_row(form, "rms_dr", "位移收敛 RMS_DR", self.w_cell_rms_dr)
+            form_row(form, "max_force", "受力收敛 MAX_FORCE",
+                     self.w_cell_max_force)
+            form_row(form, "rms_force", "受力收敛 RMS_FORCE",
+                     self.w_cell_rms_force)
             form_row(form, "cell_pressure", "外压", self.w_pressure)
             check_row(form, "keep_angles", self.w_keep_angles)
 
@@ -2342,6 +2370,12 @@ class GenerateTab(QWidget):
             # the one to read / grey / locate
             widgets["trust_radius"] = (
                 self.w_cell_trust if cell_task else self.w_geo_trust)
+            for name, geo_widget, cell_widget in (
+                    ("max_dr", self.w_geo_max_dr, self.w_cell_max_dr),
+                    ("rms_dr", self.w_geo_rms_dr, self.w_cell_rms_dr),
+                    ("max_force", self.w_geo_max_force, self.w_cell_max_force),
+                    ("rms_force", self.w_geo_rms_force, self.w_cell_rms_force)):
+                widgets[name] = cell_widget if cell_task else geo_widget
         if hasattr(self, "w_md_pressure"):
             widgets["pressure"] = self.w_md_pressure
         return widgets
@@ -5754,19 +5788,23 @@ class GenerateTab(QWidget):
         same way the generator's effective_optimizer does).
         """
         task = self.task_combo.currentData()
-        if task in ("geo_opt", "cell_opt") and field in (
-                "optimizer", "max_iter", "trust_radius"):
-            cell = task == "cell_opt"
+        if task in ("geo_opt", "cell_opt"):
             section = task.upper()
-            if field == "optimizer":
-                return f"MOTION/{section}/OPTIMIZER"
-            if field == "max_iter":
-                return f"MOTION/{section}/MAX_ITER"
-            optimizer_widget = (self.w_cell_optimizer if cell
-                                else self.w_geo_optimizer)
-            optimizer = effective_optimizer(Spec(
-                task=task, optimizer=optimizer_widget.currentText()))
-            return f"MOTION/{section}/{optimizer}/TRUST_RADIUS"
+            if field in ("optimizer", "max_iter", "max_dr", "rms_dr",
+                         "max_force", "rms_force"):
+                keyword = {
+                    "optimizer": "OPTIMIZER", "max_iter": "MAX_ITER",
+                    "max_dr": "MAX_DR", "rms_dr": "RMS_DR",
+                    "max_force": "MAX_FORCE", "rms_force": "RMS_FORCE",
+                }[field]
+                return f"MOTION/{section}/{keyword}"
+            if field == "trust_radius":
+                cell = task == "cell_opt"
+                optimizer_widget = (self.w_cell_optimizer if cell
+                                    else self.w_geo_optimizer)
+                optimizer = effective_optimizer(Spec(
+                    task=task, optimizer=optimizer_widget.currentText()))
+                return f"MOTION/{section}/{optimizer}/TRUST_RADIUS"
         return preview_path_for_field(field)
 
     def _preview_target(self, line: int) -> QWidget | None:
@@ -5966,6 +6004,11 @@ class GenerateTab(QWidget):
         self.w_cell_max_iter.setValue(200)
         self.w_geo_trust.clear()
         self.w_cell_trust.clear()
+        for line_edit in (self.w_geo_max_dr, self.w_geo_rms_dr,
+                          self.w_geo_max_force, self.w_geo_rms_force,
+                          self.w_cell_max_dr, self.w_cell_rms_dr,
+                          self.w_cell_max_force, self.w_cell_rms_force):
+            line_edit.clear()
         self.w_pressure.setValue(0.0)
         self.w_keep_angles.setChecked(False)
         self.w_ensemble.setCurrentText("NVT")
@@ -6358,11 +6401,27 @@ class GenerateTab(QWidget):
             spec.max_iter = self.w_geo_max_iter.value()
             spec.trust_radius = _optional_float(self.w_geo_trust.text(),
                                                 self.w_geo_trust)
+            spec.max_dr = _optional_float(self.w_geo_max_dr.text(),
+                                          self.w_geo_max_dr)
+            spec.rms_dr = _optional_float(self.w_geo_rms_dr.text(),
+                                          self.w_geo_rms_dr)
+            spec.max_force = _optional_float(self.w_geo_max_force.text(),
+                                             self.w_geo_max_force)
+            spec.rms_force = _optional_float(self.w_geo_rms_force.text(),
+                                             self.w_geo_rms_force)
         elif task == "cell_opt":
             spec.optimizer = self.w_cell_optimizer.currentText()
             spec.max_iter = self.w_cell_max_iter.value()
             spec.trust_radius = _optional_float(self.w_cell_trust.text(),
                                                 self.w_cell_trust)
+            spec.max_dr = _optional_float(self.w_cell_max_dr.text(),
+                                          self.w_cell_max_dr)
+            spec.rms_dr = _optional_float(self.w_cell_rms_dr.text(),
+                                          self.w_cell_rms_dr)
+            spec.max_force = _optional_float(self.w_cell_max_force.text(),
+                                             self.w_cell_max_force)
+            spec.rms_force = _optional_float(self.w_cell_rms_force.text(),
+                                             self.w_cell_rms_force)
             spec.external_pressure = self.w_pressure.value()
             spec.keep_angles = self.w_keep_angles.isChecked()
         elif task == "md":

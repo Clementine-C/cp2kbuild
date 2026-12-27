@@ -578,6 +578,15 @@ class Spec:
     #: because CP2K declares this keyword with ``unit_str='angstrom'`` (BFGS
     #: default 0.25 A, LBFGS default -1 = no trust radius).  None = not written.
     trust_radius: float | None = None
+    #: GEO_OPT / CELL_OPT convergence thresholds, in atomic units (Bohr and
+    #: Hartree/Bohr - CP2K's internal units; never annotate with ``[a.u.]``,
+    #: that spelling is rejected).  ``None`` = the default behaviour: GEO_OPT
+    #: keeps writing MAX_FORCE 4.5e-4 and RMS_FORCE 3.0e-4 (as it always did);
+    #: the other values are only written when the user sets them.
+    max_dr: float | None = None
+    rms_dr: float | None = None
+    max_force: float | None = None
+    rms_force: float | None = None
     keep_angles: bool = False
     external_pressure: float = 0.0
 
@@ -2497,6 +2506,31 @@ def _add_trust_radius(section: Section, optimizer: str, spec: Spec) -> None:
     section.add(subsection)
 
 
+def _add_optimizer_thresholds(section: Section, spec: Spec) -> None:
+    """Write the GEO_OPT / CELL_OPT convergence thresholds that apply.
+
+    The tool has always written MAX_FORCE 4.5e-4 and RMS_FORCE 3.0e-4 for
+    GEO_OPT (CP2K's defaults); those two keep that default so untouched GEO_OPT
+    inputs stay byte-identical.  CELL_OPT wrote none of them before, so there
+    the defaults stay unwritten.  Values are in CP2K's internal units.
+    """
+    values = {
+        "MAX_DR": spec.max_dr,
+        "RMS_DR": spec.rms_dr,
+        "MAX_FORCE": spec.max_force,
+        "RMS_FORCE": spec.rms_force,
+    }
+    if spec.task == "geo_opt":
+        if values["MAX_FORCE"] is None:
+            values["MAX_FORCE"] = 4.5e-4
+        if values["RMS_FORCE"] is None:
+            values["RMS_FORCE"] = 3.0e-4
+    for keyword, value in values.items():
+        if value is not None:
+            section.set(keyword, float(value),
+                        comment="convergence threshold in a.u.")
+
+
 def motion_section(spec: Spec, structure: Structure | None) -> Section | None:
     if spec.task not in ("geo_opt", "cell_opt", "md", "neb"):
         return None
@@ -2508,8 +2542,7 @@ def motion_section(spec: Spec, structure: Structure | None) -> Section | None:
         geo.set("MAX_ITER", int(spec.max_iter))
         # convergence thresholds in a.u. - no ``[a.u.]`` annotation, because
         # CP2K's unit parser rejects that spelling (see cp2kbuild/units.py)
-        geo.set("MAX_FORCE", 4.5e-4, comment="convergence threshold in a.u.")
-        geo.set("RMS_FORCE", 3.0e-4, comment="convergence threshold in a.u.")
+        _add_optimizer_thresholds(geo, spec)
         _add_trust_radius(geo, optimizer, spec)
         motion.add(geo)
     elif spec.task == "cell_opt":
@@ -2519,6 +2552,7 @@ def motion_section(spec: Spec, structure: Structure | None) -> Section | None:
         cell_opt.set("MAX_ITER", int(spec.max_iter))
         cell_opt.set("EXTERNAL_PRESSURE", float(spec.external_pressure), unit="bar")
         cell_opt.set("KEEP_ANGLES", bool(spec.keep_angles))
+        _add_optimizer_thresholds(cell_opt, spec)
         _add_trust_radius(cell_opt, optimizer, spec)
         motion.add(cell_opt)
         motion.add(_motion_print(spec, periodic=True))

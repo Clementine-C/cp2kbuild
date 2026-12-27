@@ -1891,6 +1891,36 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         failures += 1
         print("  FAIL CELL_OPT 的 BFGS 没被换成 LBFGS")
 
+    # ---- 收敛阈值 MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE ------------------ #
+    geo_default_conv = render_document(
+        build(Spec(task="geo_opt", structure=silicon), index).sections,
+        title="t", notes=[])
+    geo_set_conv = render_document(
+        build(Spec(task="geo_opt", structure=silicon, max_dr=1e-3, rms_dr=5e-4,
+                   max_force=2e-4, rms_force=1e-4), index).sections,
+        title="t", notes=[])
+    cell_default_conv = render_document(
+        build(Spec(task="cell_opt", structure=silicon), index).sections,
+        title="t", notes=[])
+    cell_set_conv = render_document(
+        build(Spec(task="cell_opt", structure=silicon, max_dr=1e-3, rms_dr=5e-4,
+                   max_force=2e-4, rms_force=1e-4), index).sections,
+        title="t", notes=[])
+    geo_labels = ("MAX_DR 0.001", "RMS_DR 0.0005",
+                  "MAX_FORCE 0.0002", "RMS_FORCE 0.0001")
+    if ("MAX_FORCE 0.00045" in geo_default_conv
+            and "RMS_FORCE 0.0003" in geo_default_conv
+            and "MAX_DR" not in geo_default_conv and "RMS_DR" not in geo_default_conv
+            and all(label in geo_set_conv for label in geo_labels)
+            and all(kw not in cell_default_conv for kw in
+                    ("MAX_DR", "RMS_DR", "MAX_FORCE", "RMS_FORCE"))
+            and all(label in cell_set_conv for label in geo_labels)):
+        print("  ok   收敛阈值：GEO_OPT 默认仍是 MAX_FORCE 0.00045/RMS_FORCE 0.0003，"
+              "设了四个都写；CELL_OPT 默认不写")
+    else:
+        failures += 1
+        print("  FAIL 收敛阈值没写对（默认 / 设值 / GEO_OPT vs CELL_OPT）")
+
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,
                   magnetization={"O": 2.0}, scf="DIAGONALIZATION",

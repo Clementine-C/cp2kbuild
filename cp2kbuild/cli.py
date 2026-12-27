@@ -820,6 +820,19 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--optimizer", default="BFGS",
                         choices=["BFGS", "LBFGS", "CG"], help="geometry optimiser")
     parser.add_argument("--max-iter", type=int, default=200)
+    parser.add_argument("--max-dr", type=float, default=None, metavar="BOHR",
+                        help="&GEO_OPT/&CELL_OPT MAX_DR: convergence criterion for "
+                             "the maximum displacement between two optimizer steps "
+                             "(a.u., CP2K default 3.0E-3)")
+    parser.add_argument("--rms-dr", type=float, default=None, metavar="BOHR",
+                        help="&GEO_OPT/&CELL_OPT RMS_DR: RMS displacement "
+                             "convergence criterion (a.u., CP2K default 1.5E-3)")
+    parser.add_argument("--max-force", type=float, default=None, metavar="HARTREE/BOHR",
+                        help="&GEO_OPT/&CELL_OPT MAX_FORCE: maximum force component "
+                             "convergence criterion (a.u., CP2K default 4.5E-4)")
+    parser.add_argument("--rms-force", type=float, default=None, metavar="HARTREE/BOHR",
+                        help="&GEO_OPT/&CELL_OPT RMS_FORCE: RMS force convergence "
+                             "criterion (a.u., CP2K default 3.0E-4)")
     parser.add_argument("--trust-radius", type=float, default=None, metavar="ANGSTROM",
                         help="&GEO_OPT/&BFGS (or &LBFGS) TRUST_RADIUS: the upper bound "
                              "for one optimizer step, in Angstrom (BFGS default 0.25, "
@@ -1641,6 +1654,10 @@ def spec_from_args(args) -> Spec:
         optimizer=args.optimizer,
         max_iter=args.max_iter,
         trust_radius=args.trust_radius,
+        max_dr=args.max_dr,
+        rms_dr=args.rms_dr,
+        max_force=args.max_force,
+        rms_force=args.rms_force,
         keep_angles=args.keep_angles,
         external_pressure=args.external_pressure,
         intensities=args.intensities,

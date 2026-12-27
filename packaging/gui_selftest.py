@@ -262,6 +262,11 @@ def main() -> int:
         generate.w_cell_max_iter.setValue(200)
         generate.w_geo_trust.clear()
         generate.w_cell_trust.clear()
+        for line_edit in (generate.w_geo_max_dr, generate.w_geo_rms_dr,
+                          generate.w_geo_max_force, generate.w_geo_rms_force,
+                          generate.w_cell_max_dr, generate.w_cell_rms_dr,
+                          generate.w_cell_max_force, generate.w_cell_rms_force):
+            line_edit.clear()
         generate.w_pressure.setValue(0.0)
         generate.w_keep_angles.setChecked(False)
         generate.w_ensemble.setCurrentText("NVT")
@@ -431,6 +436,63 @@ def main() -> int:
     pump(400)
     check(not generate.w_geo_trust.isEnabled(),
           "MD 任务下 TRUST_RADIUS 变灰（MD 用时间步长 TIMESTEP）")
+
+    # ---- 收敛阈值：MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE ------------------ #
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("geo_opt")
+    pump(400)
+    check(generate.w_geo_max_dr.isVisibleTo(generate)
+          and generate.w_geo_max_force.isVisibleTo(generate)
+          and generate.w_geo_rms_dr.isVisibleTo(generate)
+          and generate.w_geo_rms_force.isVisibleTo(generate),
+          "GEO_OPT 页有位移/受力收敛阈值控件（MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE）")
+    geo_default_text = gui_text()
+    check("MAX_DR" not in geo_default_text
+          and "RMS_DR" not in geo_default_text
+          and "MAX_FORCE 0.00045" in geo_default_text
+          and "RMS_FORCE 0.0003" in geo_default_text,
+          "不填收敛阈值时：MAX_DR/RMS_DR 不写，MAX_FORCE/RMS_FORCE 仍是原来的默认")
+    generate.w_geo_max_dr.setText("1e-3")
+    generate.w_geo_rms_dr.setText("5e-4")
+    generate.w_geo_max_force.setText("2e-4")
+    generate.w_geo_rms_force.setText("1e-4")
+    pump(400)
+    check(generate.preview.textCursor().block().text().strip()
+          .startswith("RMS_FORCE"),
+          f"改收敛阈值后预览定位到相应那一行："
+          f"{generate.preview.textCursor().block().text().strip()!r}")
+    check(all(s in gui_text() for s in (
+              "MAX_DR 0.001", "RMS_DR 0.0005",
+              "MAX_FORCE 0.0002", "RMS_FORCE 0.0001")),
+          "四个收敛阈值都写进 GEO_OPT")
+    compare("geo_opt 四个收敛阈值",
+            ["new", "--task", "geo_opt", "--structure", SILICON,
+             "--max-dr", "1e-3", "--rms-dr", "5e-4",
+             "--max-force", "2e-4", "--rms-force", "1e-4", "--stdout"])
+    # CELL_OPT：默认一个都不写（以前就是这样）；填了就写
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("cell_opt")
+    pump(400)
+    cell_default_text = gui_text()
+    check("MAX_DR" not in cell_default_text
+          and "RMS_DR" not in cell_default_text
+          and "MAX_FORCE" not in cell_default_text
+          and "RMS_FORCE" not in cell_default_text,
+          "CELL_OPT 默认不写收敛阈值（和以前一致）")
+    generate.w_cell_max_force.setText("2e-4")
+    generate.w_cell_max_dr.setText("2e-3")
+    pump(400)
+    check("MAX_FORCE 0.0002" in gui_text() and "MAX_DR 0.002" in gui_text(),
+          "CELL_OPT 填了收敛阈值就写进 &CELL_OPT")
+    compare("cell_opt 收敛阈值",
+            ["new", "--task", "cell_opt", "--structure", SILICON,
+             "--max-force", "2e-4", "--max-dr", "2e-3", "--stdout"])
+    set_task("md")
+    pump(400)
+    check(not generate.w_geo_max_force.isEnabled(),
+          "MD 任务下收敛阈值变灰（只有优化才有）")
 
     reset_gui()
     # 4. MD

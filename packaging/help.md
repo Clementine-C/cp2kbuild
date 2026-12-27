@@ -2,7 +2,7 @@
 
 鼠标悬浮在界面上任意「?」上就会显示下面这些内容；带手册链接的「?」还可以点击直接打开对应的手册页。
 
-共 218 条。
+共 222 条。
 
 ## 结构
 
@@ -2021,6 +2021,38 @@ BFGS 在 CELL_OPT 里通常不划算。
 • **LBFGS**：CP2K 默认 -1（负数 = 不用信任半径）；填正数才启用。
 • **CG 没有这个关键字**（`&CG` 子段只有 FLETCHER_REEVES / MAX_STEEP_STEPS / RESTART_LIMIT）——选 CG 时这里会变灰，工具也不会写它。
 留空就不写这个关键字、用 CP2K 自己的默认。注意它和 **MAX_DR** 不同：`MAX_DR` 是「收敛判据」（两步之间位移小于多少算收敛），这里的是「每一步最多走多长」。
+
+## max_dr
+
+*标识*：`max_dr`
+
+**最大位移收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `MAX_DR`）：相邻两次优化迭代的原子位移最大分量小于这个值才算这一项收敛。
+**原子单位（Bohr）**；CP2K 默认 3.0E-3。工具写的是不带单位注释的数（`[a.u.]` 这种写法 CP2K 不认）。
+四个判据（MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE）**全部满足**才算收敛；把它调松会提前「收敛」到没优化的结构。留空 = 用 CP2K 默认 / 工具原来的默认。
+
+## rms_dr
+
+*标识*：`rms_dr`
+
+**均方根位移收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `RMS_DR`）：相邻两步原子位移的 RMS 小于这个值才算这一项收敛。
+**原子单位（Bohr）**；CP2K 默认 1.5E-3。
+它和 MAX_DR 一起卡位移；四个判据（MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE）**全部满足**才算收敛。留空 = CP2K 默认。
+
+## max_force
+
+*标识*：`max_force`
+
+**最大受力收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `MAX_FORCE`）：当前构型里受力分量绝对值的最大值小于这个值才算这一项收敛。
+**原子单位（Hartree/Bohr）**；CP2K 默认 4.5E-4。
+想控制「结构优化得够不够紧」一般调 MAX_FORCE / RMS_FORCE；注意它和 "步长"（TRUST_RADIUS）不是一回事。留空 = 用工具原来的默认（GEO_OPT 写 4.5E-4；CELL_OPT 不写，等同 CP2K 默认）。
+
+## rms_force
+
+*标识*：`rms_force`
+
+**均方根受力收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `RMS_FORCE`）：当前构型受力的 RMS 小于这个值才算这一项收敛。
+**原子单位（Hartree/Bohr）**；CP2K 默认 3.0E-4。
+四个判据（MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE）**全部满足**才算收敛；留空 = 用工具原来的默认（GEO_OPT 写 3.0E-4；CELL_OPT 不写，等同 CP2K 默认）。
 
 ## 外压
 
