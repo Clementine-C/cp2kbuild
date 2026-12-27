@@ -2,7 +2,7 @@
 
 鼠标悬浮在界面上任意「?」上就会显示下面这些内容；带手册链接的「?」还可以点击直接打开对应的手册页。
 
-共 217 条。
+共 218 条。
 
 ## 结构
 
@@ -2010,6 +2010,17 @@ BFGS 在 CELL_OPT 里通常不划算。
 注意：一定要配合收敛好的 CUTOFF/REL_CUTOFF，否则应力有噪声，晶胞会来回振荡。
 
 手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/MOTION/CELL_OPT.html#CP2K_INPUT.MOTION.CELL_OPT.MAX_ITER>
+
+## trust_radius
+
+*标识*：`trust_radius`
+
+**优化步长上限**（`&GEO_OPT` / `&CELL_OPT` 的 `&BFGS` 或 `&LBFGS` 子段里的 `TRUST_RADIUS`）：一次优化步里允许的最大位移（信赖半径）。
+• **单位是 Å**（CP2K 给这个关键字声明的就是 angstrom；不是 Bohr）。
+• **BFGS**：CP2K 默认 0.25 Å；调大可能一步跳太远导致不稳定，调小更稳但步数变多。
+• **LBFGS**：CP2K 默认 -1（负数 = 不用信任半径）；填正数才启用。
+• **CG 没有这个关键字**（`&CG` 子段只有 FLETCHER_REEVES / MAX_STEEP_STEPS / RESTART_LIMIT）——选 CG 时这里会变灰，工具也不会写它。
+留空就不写这个关键字、用 CP2K 自己的默认。注意它和 **MAX_DR** 不同：`MAX_DR` 是「收敛判据」（两步之间位移小于多少算收敛），这里的是「每一步最多走多长」。
 
 ## 外压
 

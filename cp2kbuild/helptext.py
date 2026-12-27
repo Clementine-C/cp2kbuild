@@ -2089,6 +2089,18 @@ HELP: dict[str, Help] = {
         "注意：一定要配合收敛好的 CUTOFF/REL_CUTOFF，"
         "否则应力有噪声，晶胞会来回振荡。",
         "MOTION/CELL_OPT", "MAX_ITER"),
+    "trust_radius": Help(
+        "**优化步长上限**（`&GEO_OPT` / `&CELL_OPT` 的 `&BFGS` 或 `&LBFGS` 子段里的 "
+        "`TRUST_RADIUS`）：一次优化步里允许的最大位移（信赖半径）。\n"
+        "• **单位是 Å**（CP2K 给这个关键字声明的就是 angstrom；不是 Bohr）。\n"
+        "• **BFGS**：CP2K 默认 0.25 Å；调大可能一步跳太远导致不稳定，"
+        "调小更稳但步数变多。\n"
+        "• **LBFGS**：CP2K 默认 -1（负数 = 不用信任半径）；填正数才启用。\n"
+        "• **CG 没有这个关键字**（`&CG` 子段只有 FLETCHER_REEVES / MAX_STEEP_STEPS / "
+        "RESTART_LIMIT）——选 CG 时这里会变灰，工具也不会写它。\n"
+        "留空就不写这个关键字、用 CP2K 自己的默认。注意它和 **MAX_DR** 不同："
+        "`MAX_DR` 是「收敛判据」（两步之间位移小于多少算收敛），这里的是"
+        "「每一步最多走多长」。"),
     "cell_pressure": Help(
         "外压（bar）。0 表示优化到零压；\n"
         "做高压相、地幔条件时填实际压力（比如 100 GPa = 1e6 bar）。\n"

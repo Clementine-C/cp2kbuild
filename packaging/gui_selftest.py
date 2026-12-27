@@ -260,6 +260,8 @@ def main() -> int:
         generate.w_geo_max_iter.setValue(200)
         generate.w_cell_optimizer.setCurrentText("BFGS")
         generate.w_cell_max_iter.setValue(200)
+        generate.w_geo_trust.clear()
+        generate.w_cell_trust.clear()
         generate.w_pressure.setValue(0.0)
         generate.w_keep_angles.setChecked(False)
         generate.w_ensemble.setCurrentText("NVT")
@@ -376,6 +378,59 @@ def main() -> int:
     cell_text = gui_text()
     check("OPTIMIZER LBFGS" in geo_text and "OPTIMIZER CG" in cell_text,
           "geo_opt 与 cell_opt 的优化器参数互相独立")
+
+    # ---- 步长上限 TRUST_RADIUS：GEO_OPT / CELL_OPT 的优化器步长 ------------- #
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("geo_opt")
+    pump(400)
+    check(generate.w_geo_trust.isVisibleTo(generate)
+          and generate.w_geo_trust.isEnabled(),
+          "GEO_OPT 页有「步长上限 TRUST_RADIUS」控件（可用）")
+    check("TRUST_RADIUS" not in gui_text(),
+          "不填步长时不写 TRUST_RADIUS（默认输出不变）")
+    generate.w_geo_optimizer.setCurrentText("CG")
+    pump(400)
+    check(not generate.w_geo_trust.isEnabled(),
+          "CG 优化器没有 TRUST_RADIUS：控件变灰")
+    generate.w_geo_optimizer.setCurrentText("BFGS")
+    pump(300)
+    generate.w_geo_trust.setText("0.1")
+    pump(400)
+    # check the cursor first: gui_text() calls a *programmatic* refresh, which
+    # rewrites the preview text and leaves the persistent selection highlight
+    # but moves the cursor back to line 0
+    check(generate.preview.textCursor().block().text().strip()
+          .startswith("TRUST_RADIUS"),
+          f"改步长后预览定位到 TRUST_RADIUS 那一行："
+          f"{generate.preview.textCursor().block().text().strip()!r}")
+    check("&BFGS" in gui_text() and "TRUST_RADIUS 0.1" in gui_text(),
+          "BFGS + 步长 0.1 → 写 &BFGS/TRUST_RADIUS 0.1")
+    compare("geo_opt + TRUST_RADIUS",
+            ["new", "--task", "geo_opt", "--structure", SILICON,
+             "--trust-radius", "0.1", "--stdout"])
+    generate.w_geo_optimizer.setCurrentText("LBFGS")
+    pump(400)
+    check("&LBFGS" in gui_text() and "TRUST_RADIUS 0.1" in gui_text(),
+          "LBFGS 时 TRUST_RADIUS 写在 &LBFGS 子段")
+    compare("geo_opt LBFGS + TRUST_RADIUS",
+            ["new", "--task", "geo_opt", "--structure", SILICON,
+             "--optimizer", "LBFGS", "--trust-radius", "0.1", "--stdout"])
+    # CELL_OPT：GUI 写 BFGS 时工具按 LBFGS 写，步长要挂到同一个子段
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("cell_opt")
+    generate.w_cell_trust.setText("0.05")
+    pump(400)
+    check("TRUST_RADIUS 0.05" in gui_text() and "&LBFGS" in gui_text(),
+          "CELL_OPT（BFGS 被工具换成 LBFGS）写出 &LBFGS/TRUST_RADIUS 0.05")
+    compare("cell_opt + TRUST_RADIUS",
+            ["new", "--task", "cell_opt", "--structure", SILICON,
+             "--trust-radius", "0.05", "--stdout"])
+    set_task("md")
+    pump(400)
+    check(not generate.w_geo_trust.isEnabled(),
+          "MD 任务下 TRUST_RADIUS 变灰（MD 用时间步长 TIMESTEP）")
 
     reset_gui()
     # 4. MD

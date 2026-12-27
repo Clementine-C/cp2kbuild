@@ -2,7 +2,7 @@
 
 `cp2kbuild/couplings.py` 里的 `RULES` 是唯一来源：界面按它灰掉用不上的控件（原因写在该行的「?」上）、命令行按它对「给了却不会生效」的参数发警告、`tools/selftest.py` 逐条验证（每条都要能找到一个让它失效的输入、给出对应标志时会警告、默认值不误报）。
 
-共 173 条（其中 9 条是**界面/库独有**：命令行已冻结，没有对应开关，表里写「—」）。每一行都附了依据（手册页面或 CP2K 源码文件）。
+共 174 条（其中 9 条是**界面/库独有**：命令行已冻结，没有对应开关，表里写「—」）。每一行都附了依据（手册页面或 CP2K 源码文件）。
 
 | 参数（Spec 字段） | 命令行 | 只在……时生效 | 依据 |
 |---|---|---|---|
@@ -131,6 +131,7 @@
 | `print_dipole` | `--no-dipole` | 偶极矩对完全周期体系没有意义，所以周期性体系不写 `&MOMENTS` | `cp2kbuild/recipes.py:force_eval_section` |
 | `optimizer` | `--optimizer` | 只有几何优化 / 变胞优化有优化器 | `MOTION/GEO_OPT, MOTION/CELL_OPT` |
 | `max_iter` | `--max-iter` | 只有几何优化 / 变胞优化有迭代步数 | `MOTION/GEO_OPT/MAX_ITER, MOTION/CELL_OPT/MAX_ITER` |
+| `trust_radius` | `--trust-radius` | （随任务/取值变化，见实现） | `MOTION/GEO_OPT/BFGS/TRUST_RADIUS, MOTION/CELL_OPT/LBFGS/TRUST_RADIUS` |
 | `external_pressure` | `--external-pressure` | 外压只对变胞优化有意义 | `MOTION/CELL_OPT/EXTERNAL_PRESSURE` |
 | `keep_angles` | `--keep-angles` | 固定晶胞角度只对变胞优化有意义 | `MOTION/CELL_OPT/KEEP_ANGLES` |
 | `ensemble` | `--ensemble` | 系综是 MD 的设置 | `MOTION/MD/ENSEMBLE` |

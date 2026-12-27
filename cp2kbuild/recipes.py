@@ -573,6 +573,11 @@ class Spec:
     # optimisation
     optimizer: str = "BFGS"
     max_iter: int = 200
+    #: ``&GEO_OPT/&BFGS`` (or ``&LBFGS``) ``TRUST_RADIUS``: the upper bound for
+    #: the displacement of one optimizer step - the "step size".  In Angstrom,
+    #: because CP2K declares this keyword with ``unit_str='angstrom'`` (BFGS
+    #: default 0.25 A, LBFGS default -1 = no trust radius).  None = not written.
+    trust_radius: float | None = None
     keep_angles: bool = False
     external_pressure: float = 0.0
 
@@ -2460,26 +2465,61 @@ def _has_section(path: str) -> bool:
     return bool(db is not None and db.has_section(path))
 
 
+def effective_optimizer(spec: Spec) -> str:
+    """The optimizer actually written into the input.
+
+    CELL_OPT uses LBFGS when the form says BFGS: a BFGS cell Hessian is rebuilt
+    every step and the validator already warns that is needlessly expensive
+    (``cell-opt-bfgs``).  The GUI keeps offering BFGS because it is CP2K's
+    default, so both the generator and the preview lookup must resolve the
+    same way.
+    """
+    optimizer = (spec.optimizer or "BFGS").upper()
+    if spec.task == "cell_opt" and optimizer == "BFGS":
+        return "LBFGS"
+    return optimizer
+
+
+def _add_trust_radius(section: Section, optimizer: str, spec: Spec) -> None:
+    """Write ``&BFGS``/``&LBFGS TRUST_RADIUS`` when the user set a step size.
+
+    Only BFGS and LBFGS have a trust radius; ``&CG`` has no such keyword.  The
+    value is an Angstrom number because CP2K declares ``TRUST_RADIUS`` with
+    ``unit_str='angstrom'`` (BFGS default 0.25 A; LBFGS default -1 = no trust
+    radius).
+    """
+    if spec.trust_radius is None or optimizer not in ("BFGS", "LBFGS"):
+        return
+    subsection = Section(optimizer)
+    subsection.set("TRUST_RADIUS", float(spec.trust_radius), comment=(
+        "maximum displacement of one optimizer step, Angstrom (the keyword's "
+        "declared unit; BFGS default 0.25, LBFGS default -1 = no trust radius)"))
+    section.add(subsection)
+
+
 def motion_section(spec: Spec, structure: Structure | None) -> Section | None:
     if spec.task not in ("geo_opt", "cell_opt", "md", "neb"):
         return None
     motion = Section("MOTION")
     if spec.task == "geo_opt":
         geo = Section("GEO_OPT")
-        geo.set("OPTIMIZER", spec.optimizer.upper())
+        optimizer = effective_optimizer(spec)
+        geo.set("OPTIMIZER", optimizer)
         geo.set("MAX_ITER", int(spec.max_iter))
         # convergence thresholds in a.u. - no ``[a.u.]`` annotation, because
         # CP2K's unit parser rejects that spelling (see cp2kbuild/units.py)
         geo.set("MAX_FORCE", 4.5e-4, comment="convergence threshold in a.u.")
         geo.set("RMS_FORCE", 3.0e-4, comment="convergence threshold in a.u.")
+        _add_trust_radius(geo, optimizer, spec)
         motion.add(geo)
     elif spec.task == "cell_opt":
         cell_opt = Section("CELL_OPT")
-        cell_opt.set("OPTIMIZER", "LBFGS" if spec.optimizer.upper() == "BFGS"
-                     else spec.optimizer.upper())
+        optimizer = effective_optimizer(spec)
+        cell_opt.set("OPTIMIZER", optimizer)
         cell_opt.set("MAX_ITER", int(spec.max_iter))
         cell_opt.set("EXTERNAL_PRESSURE", float(spec.external_pressure), unit="bar")
         cell_opt.set("KEEP_ANGLES", bool(spec.keep_angles))
+        _add_trust_radius(cell_opt, optimizer, spec)
         motion.add(cell_opt)
         motion.add(_motion_print(spec, periodic=True))
         return motion

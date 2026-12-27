@@ -55,8 +55,9 @@ from .cutoffkit import (DEFAULT_CUTOFFS, DEFAULT_FIXED_REL_CUTOFF,
                         DEFAULT_REL_CUTOFFS)
 from .recipes import (COORD_SUFFIX_FORMAT, EXT_RESTART_TAKES, MM_ROUTES, TASKS,
                       BuildResult,
-                      MmLennardJones, MmMolecule, Spec, build, effective_route,
-                      effective_uks, is_classical, kpoint_wavefunction_choice,
+                      MmLennardJones, MmMolecule, Spec, build, effective_optimizer,
+                      effective_route, effective_uks, is_classical,
+                      kpoint_wavefunction_choice,
                       lennard_jones_pairs, mm_route, parse_magnetizations,
                       poisson_solver_note, poisson_solvers_for, prepare_structure,
                       reads_as_cp2k_input, restart_summary, suggest_kpoint_grid)
@@ -1659,8 +1660,13 @@ class GenerateTab(QWidget):
             self.w_geo_max_iter = QSpinBox()
             self.w_geo_max_iter.setRange(1, 100000)
             self.w_geo_max_iter.setValue(200)
+            self.w_geo_trust = QLineEdit()
+            self.w_geo_trust.setPlaceholderText(
+                "留空不写（BFGS 默认 0.25；LBFGS 默认 -1 = 不用），单位 Å")
             form_row(form, "geo_optimizer", "优化器", self.w_geo_optimizer)
             form_row(form, "geo_max_iter", "最大步数", self.w_geo_max_iter)
+            form_row(form, "trust_radius", "步长上限 TRUST_RADIUS",
+                     self.w_geo_trust)
 
         elif task == "cell_opt":
             self.w_cell_optimizer = QComboBox()
@@ -1668,6 +1674,9 @@ class GenerateTab(QWidget):
             self.w_cell_max_iter = QSpinBox()
             self.w_cell_max_iter.setRange(1, 100000)
             self.w_cell_max_iter.setValue(200)
+            self.w_cell_trust = QLineEdit()
+            self.w_cell_trust.setPlaceholderText(
+                "留空不写（LBFGS 默认 -1 = 不用），单位 Å")
             self.w_pressure = QDoubleSpinBox()
             self.w_pressure.setRange(-1000.0, 1000.0)
             self.w_pressure.setDecimals(3)
@@ -1675,6 +1684,8 @@ class GenerateTab(QWidget):
             self.w_keep_angles = QCheckBox("固定晶胞角度")
             form_row(form, "cell_optimizer", "优化器", self.w_cell_optimizer)
             form_row(form, "cell_max_iter", "最大步数", self.w_cell_max_iter)
+            form_row(form, "trust_radius", "步长上限 TRUST_RADIUS",
+                     self.w_cell_trust)
             form_row(form, "cell_pressure", "外压", self.w_pressure)
             check_row(form, "keep_angles", self.w_keep_angles)
 
@@ -2322,9 +2333,15 @@ class GenerateTab(QWidget):
         if hasattr(self, "w_pressure"):
             widgets["external_pressure"] = self.w_pressure
             widgets["keep_angles"] = self.w_keep_angles
+            cell_task = self.task_combo.currentData() == "cell_opt"
             widgets["max_iter"] = (
-                self.w_cell_max_iter
-                if self.task_combo.currentData() == "cell_opt" else self.w_geo_max_iter)
+                self.w_cell_max_iter if cell_task else self.w_geo_max_iter)
+            widgets["optimizer"] = (
+                self.w_cell_optimizer if cell_task else self.w_geo_optimizer)
+            # one Spec field for both task pages; the visible page's widget is
+            # the one to read / grey / locate
+            widgets["trust_radius"] = (
+                self.w_cell_trust if cell_task else self.w_geo_trust)
         if hasattr(self, "w_md_pressure"):
             widgets["pressure"] = self.w_md_pressure
         return widgets
@@ -5728,6 +5745,30 @@ class GenerateTab(QWidget):
         if widget is not None:
             self._jump_to_widget(widget)
 
+    def _preview_path_for_field(self, field: str) -> str | None:
+        """CP2K path of a field's output line for the *current* task.
+
+        A few fields differ from the static mapping: OPTIMIZER / MAX_ITER live
+        in GEO_OPT or CELL_OPT, and TRUST_RADIUS is written in the BFGS or
+        LBFGS subsection of the active task (CELL_OPT maps BFGS to LBFGS the
+        same way the generator's effective_optimizer does).
+        """
+        task = self.task_combo.currentData()
+        if task in ("geo_opt", "cell_opt") and field in (
+                "optimizer", "max_iter", "trust_radius"):
+            cell = task == "cell_opt"
+            section = task.upper()
+            if field == "optimizer":
+                return f"MOTION/{section}/OPTIMIZER"
+            if field == "max_iter":
+                return f"MOTION/{section}/MAX_ITER"
+            optimizer_widget = (self.w_cell_optimizer if cell
+                                else self.w_geo_optimizer)
+            optimizer = effective_optimizer(Spec(
+                task=task, optimizer=optimizer_widget.currentText()))
+            return f"MOTION/{section}/{optimizer}/TRUST_RADIUS"
+        return preview_path_for_field(field)
+
     def _preview_target(self, line: int) -> QWidget | None:
         """The control that produced preview ``line`` (0-based), or ``None``."""
         text = self.text or self.preview.toPlainText()
@@ -5751,7 +5792,7 @@ class GenerateTab(QWidget):
         fields = {}
         widgets = self._import_widgets()
         for field in widgets:
-            path = preview_path_for_field(field)
+            path = self._preview_path_for_field(field)
             if path:
                 fields[field] = path
         field = field_for_preview_path(parts, fields)
@@ -5923,6 +5964,8 @@ class GenerateTab(QWidget):
         self.w_geo_max_iter.setValue(200)
         self.w_cell_optimizer.setCurrentText("BFGS")
         self.w_cell_max_iter.setValue(200)
+        self.w_geo_trust.clear()
+        self.w_cell_trust.clear()
         self.w_pressure.setValue(0.0)
         self.w_keep_angles.setChecked(False)
         self.w_ensemble.setCurrentText("NVT")
@@ -6313,9 +6356,13 @@ class GenerateTab(QWidget):
         elif task == "geo_opt":
             spec.optimizer = self.w_geo_optimizer.currentText()
             spec.max_iter = self.w_geo_max_iter.value()
+            spec.trust_radius = _optional_float(self.w_geo_trust.text(),
+                                                self.w_geo_trust)
         elif task == "cell_opt":
             spec.optimizer = self.w_cell_optimizer.currentText()
             spec.max_iter = self.w_cell_max_iter.value()
+            spec.trust_radius = _optional_float(self.w_cell_trust.text(),
+                                                self.w_cell_trust)
             spec.external_pressure = self.w_pressure.value()
             spec.keep_angles = self.w_keep_angles.isChecked()
         elif task == "md":
@@ -6429,7 +6476,7 @@ class GenerateTab(QWidget):
         field = self._field_for_widget(source)
         if not field:
             return
-        path = preview_path_for_field(field)
+        path = self._preview_path_for_field(field)
         if not path:
             return
         line = locate_preview_line(self.text, path)

@@ -1853,6 +1853,44 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         failures += 1
         print("  FAIL 周期体系 + 单点能没写 &MULLIKEN（复选框被误灰的同一个原因）")
 
+    # ---- 优化步长上限 TRUST_RADIUS：GEO_OPT / CELL_OPT 的 BFGS / LBFGS 子段 ---- #
+    from cp2kbuild.recipes import effective_optimizer
+    geo_bfgs = render_document(
+        build(Spec(task="geo_opt", structure=silicon, optimizer="BFGS",
+                   trust_radius=0.1), index).sections, title="t", notes=[])
+    geo_lbfgs = render_document(
+        build(Spec(task="geo_opt", structure=silicon, optimizer="LBFGS",
+                   trust_radius=0.1), index).sections, title="t", notes=[])
+    geo_cg = render_document(
+        build(Spec(task="geo_opt", structure=silicon, optimizer="CG",
+                   trust_radius=0.1), index).sections, title="t", notes=[])
+    geo_none = render_document(
+        build(Spec(task="geo_opt", structure=silicon), index).sections,
+        title="t", notes=[])
+    cell_bfgs = render_document(
+        build(Spec(task="cell_opt", structure=silicon, optimizer="BFGS",
+                   trust_radius=0.05), index).sections, title="t", notes=[])
+    cell_cg = render_document(
+        build(Spec(task="cell_opt", structure=silicon, optimizer="CG",
+                   trust_radius=0.05), index).sections, title="t", notes=[])
+    if ("&BFGS" in geo_bfgs and "TRUST_RADIUS 0.1" in geo_bfgs
+            and "&LBFGS" in geo_lbfgs and "TRUST_RADIUS 0.1" in geo_lbfgs
+            and "TRUST_RADIUS" not in geo_cg and "&BFGS" not in geo_cg
+            and "TRUST_RADIUS" not in geo_none
+            and "&LBFGS" in cell_bfgs and "TRUST_RADIUS 0.05" in cell_bfgs
+            and "TRUST_RADIUS" not in cell_cg):
+        print("  ok   优化步长上限 TRUST_RADIUS：BFGS/LBFGS 子段，CG 不写；"
+              "不填时默认输出不变")
+    else:
+        failures += 1
+        print("  FAIL TRUST_RADIUS 没按优化器写进正确子段")
+    if effective_optimizer(Spec(task="cell_opt", structure=silicon,
+                                optimizer="BFGS")) == "LBFGS":
+        print("  ok   CELL_OPT 的 BFGS 仍按 LBFGS 写（和以前一致，步长也挂 LBFGS）")
+    else:
+        failures += 1
+        print("  FAIL CELL_OPT 的 BFGS 没被换成 LBFGS")
+
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,
                   magnetization={"O": 2.0}, scf="DIAGONALIZATION",

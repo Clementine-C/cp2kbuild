@@ -820,6 +820,10 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--optimizer", default="BFGS",
                         choices=["BFGS", "LBFGS", "CG"], help="geometry optimiser")
     parser.add_argument("--max-iter", type=int, default=200)
+    parser.add_argument("--trust-radius", type=float, default=None, metavar="ANGSTROM",
+                        help="&GEO_OPT/&BFGS (or &LBFGS) TRUST_RADIUS: the upper bound "
+                             "for one optimizer step, in Angstrom (BFGS default 0.25, "
+                             "LBFGS default -1 = no trust radius; CG has none)")
     parser.add_argument("--keep-angles", action="store_true",
                         help="CELL_OPT: keep the cell angles fixed")
     parser.add_argument("--external-pressure", type=float, default=0.0,
@@ -1636,6 +1640,7 @@ def spec_from_args(args) -> Spec:
         seed=args.seed,
         optimizer=args.optimizer,
         max_iter=args.max_iter,
+        trust_radius=args.trust_radius,
         keep_angles=args.keep_angles,
         external_pressure=args.external_pressure,
         intensities=args.intensities,

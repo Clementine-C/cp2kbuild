@@ -27,8 +27,8 @@ from typing import Callable
 
 from .recipes import (CELL_ANNEALING_ENSEMBLES, Spec, THERMOSTATTED_ENSEMBLES,
                       VELOCITY_ANNEALING_ENSEMBLES, coordinates_are_inline,
-                      effective_route, effective_uks, is_classical, mm_route,
-                      poisson_solvers_for, writes_kpoints)
+                      effective_optimizer, effective_route, effective_uks,
+                      is_classical, mm_route, poisson_solvers_for, writes_kpoints)
 
 MOTION_TASKS = ("md", "geo_opt", "cell_opt")
 CELL_ENSEMBLES = ("NPT_I", "NPT_F", "NPT_IA", "NPE_I", "NPE_F", "MSST",
@@ -675,6 +675,20 @@ RULES += (
         lambda spec, structure: spec.task in ("geo_opt", "cell_opt"),
         "只有几何优化 / 变胞优化有迭代步数",
         "MOTION/GEO_OPT/MAX_ITER, MOTION/CELL_OPT/MAX_ITER",
+    ),
+    Rule(
+        "trust_radius",
+        lambda spec, structure: (spec.task in ("geo_opt", "cell_opt")
+                                  and effective_optimizer(spec)
+                                  in ("BFGS", "LBFGS")),
+        lambda spec, structure: (
+            "只有几何优化 / 晶胞优化的 BFGS / LBFGS 优化器才有 TRUST_RADIUS"
+            if spec.task not in ("geo_opt", "cell_opt") else
+            "CG 优化器没有 TRUST_RADIUS：手册里 `&CG` 子段只有 FLETCHER_REEVES / "
+            "MAX_STEEP_STEPS / RESTART_LIMIT"
+        ),
+        "MOTION/GEO_OPT/BFGS/TRUST_RADIUS, MOTION/CELL_OPT/LBFGS/TRUST_RADIUS",
+        flags=("--trust-radius",),
     ),
     Rule(
         "external_pressure",
