@@ -169,7 +169,8 @@ class Setup:
         return not self.problems
 
     def kind_sections(self, h_to_d: bool = False,
-                      magnetizations: dict | None = None) -> list:
+                      magnetizations: dict | None = None,
+                      plus_u: dict | None = None) -> list:
         """One ``&KIND`` per element; ``h_to_d`` gives hydrogen deuterium's mass.
 
         Deuterium is **not** a different element in CP2K - it is the same element
@@ -185,10 +186,16 @@ class Setup:
         Adds magnetization/2 spin-alpha electrons and removes magnetization/2
         spin-beta electrons" (``input_cp2k_subsys.F``).  CP2K only reads it in a
         spin-polarised run, so the caller passes it only when ``UKS T`` is on.
+
+        ``plus_u`` is the DFT+U map ``element -> (L, U_MINUS_J in eV)``.  The
+        correction lives in a per-kind ``&DFT_PLUS_U`` subsection (the section
+        parameter is what switches it on; see ``input_cp2k_subsys.F`` and
+        ``qs_kind_types.F``).
         """
         from .model import Section
 
         spins = dict(magnetizations or {})
+        hubbard = dict(plus_u or {})
         out = []
         for element, assignment in self.assignments.items():
             comment = f"{element}: {assignment.basis}"
@@ -210,6 +217,20 @@ class Setup:
                     "pseudopotential, only the nuclear mass changes.  The X-H "
                     "stretch period grows by sqrt(2) (~10 fs -> ~14 fs), so 1.0 fs "
                     "instead of 0.5 fs is the usual MD time step"))
+            hubbard_values = hubbard.get(element)
+            if hubbard_values is not None:
+                l_value, u_value = hubbard_values
+                plus_u_block = Section("DFT_PLUS_U", comment=(
+                    f"Hubbard U on {element}: L={int(l_value)}, "
+                    f"U_MINUS_J={float(u_value):g} eV"))
+                plus_u_block.set("L", int(l_value), comment=(
+                    "angular momentum quantum number of the corrected shell "
+                    "(2 = d, 3 = f); CP2K's own default -1 means 'unset'"))
+                plus_u_block.set("U_MINUS_J", float(u_value), unit="eV", comment=(
+                    "effective Hubbard U = U - J, in eV (the keyword has no "
+                    "default unit of eV, so the unit is written explicitly); "
+                    "CP2K's Dudarev-style DFT+U for Quickstep"))
+                section.add(plus_u_block)
             out.append(section)
         return out
 

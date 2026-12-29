@@ -59,6 +59,7 @@ from .recipes import (COORD_SUFFIX_FORMAT, EXT_RESTART_TAKES, MM_ROUTES, TASKS,
                       effective_route, effective_uks, is_classical,
                       kpoint_wavefunction_choice,
                       lennard_jones_pairs, mm_route, parse_magnetizations,
+                      parse_plus_u,
                       poisson_solver_note, poisson_solvers_for, prepare_structure,
                       reads_as_cp2k_input, restart_summary, suggest_kpoint_grid)
 from .structures import Structure, parse_cell_text, read_structure
@@ -188,6 +189,15 @@ OUTER_OPTIMIZERS = [("跟随 CP2K 默认（不写）", None), ("DIIS", "DIIS"),
                     ("BROYDEN", "BROYDEN"), ("SD", "SD"), ("BISECT", "BISECT"),
                     ("NEWTON", "NEWTON"), ("SECANT", "SECANT"),
                     ("NEWTON_LS", "NEWTON_LS"), ("NONE", "NONE")]
+
+#: ``&DFT PLUS_U_METHOD``: the first entry means "don't write it" (CP2K's own
+#: default is MULLIKEN).  LOWDIN aborts with k-points in CP2K.
+PLUS_U_METHOD_CHOICES = [
+    ("跟随 CP2K 默认（MULLIKEN，不写）", None),
+    ("MULLIKEN", "MULLIKEN"),
+    ("LOWDIN（更贵、更稳；不能配 k 点）", "LOWDIN"),
+    ("MULLIKEN_CHARGES（GOP 上的 Mulliken）", "MULLIKEN_CHARGES"),
+]
 
 
 def _target_version() -> str:
@@ -2280,6 +2290,9 @@ class GenerateTab(QWidget):
             "multiplicity": self.w_multiplicity,
             "uks": self.w_force_uks,
             "magnetization": self.w_magnetization,
+            "plus_u": self.w_plus_u,
+            "plus_u_l": self.w_plus_u_l,
+            "plus_u_method": self.w_plus_u_method,
             # Molden
             "print_molden": self.w_molden,
             "molden_file": self.w_molden_file,
@@ -3934,6 +3947,20 @@ class GenerateTab(QWidget):
         for label, value in DISPERSIONS:
             self.w_dispersion.addItem(label, value)
 
+        # ---- DFT+U (Hubbard) ------------------------------------------------
+        # Per-KIND &DFT_PLUS_U sections: "Fe=4.0" (U_MINUS_J in eV, L from the
+        # spin below) or "Ce=3:5.0" (explicit L).  Empty = nothing is written.
+        self.w_plus_u = QLineEdit()
+        self.w_plus_u.setPlaceholderText(
+            "元素=U（eV），如 Fe=4.0, Ni=3.0；单独指定 L 写 Ce=3:5.0；留空不做")
+        self.w_plus_u_l = QSpinBox()
+        self.w_plus_u_l.setRange(0, 6)
+        self.w_plus_u_l.setValue(2)
+        self.w_plus_u_method = QComboBox()
+        for label, value in PLUS_U_METHOD_CHOICES:
+            self.w_plus_u_method.addItem(label, value)
+        self.plus_u_hint = hint_label()
+
         cutoff_row = QHBoxLayout()
         self.w_cutoff_auto = QCheckBox("自动")
         self.w_cutoff_auto.setChecked(True)
@@ -4057,6 +4084,10 @@ class GenerateTab(QWidget):
 
         form_row(form, "functional", "交换关联泛函", self.w_functional)
         form_row(form, "dispersion", "色散校正", self.w_dispersion)
+        form_row(form, "plus_u", "DFT+U（Hubbard U）", self.w_plus_u)
+        form_row(form, "plus_u_l", "DFT+U：L（角量子数）", self.w_plus_u_l)
+        form_row(form, "plus_u_method", "DFT+U：方法", self.w_plus_u_method)
+        form.addRow(self.plus_u_hint)
         form_row(form, "cutoff", "平面波截断", cutoff_holder)
         form_row(form, "rel_cutoff", "REL_CUTOFF", self.w_rel_cutoff)
         form_row(form, "basis_target", "基组偏好", self.w_basis_target)
@@ -4321,6 +4352,43 @@ class GenerateTab(QWidget):
                         "（CP2K 的闭壳层计算不读 `MAGNETIZATION`）。"
                         "要把多重度调大，或者勾上「强制 UKS」。")
         set_hint(self.uks_hint, text, level=level)
+
+    def _update_plus_u_hint(self, *_args) -> None:
+        """Say what the DFT+U line was understood as, and what gets dropped.
+
+        Per-element entries land in the structure's ``&KIND`` sections, so an
+        element that is not in the structure would silently vanish from the
+        preview; say so instead.  Same for entries the parser cannot read.
+        """
+        if not hasattr(self, "plus_u_hint"):
+            return
+        problems: list[str] = []
+        entries = parse_plus_u(self.w_plus_u.text(), self.w_plus_u_l.value(),
+                               problems)
+        structure = getattr(self, "structure", None)
+        elements = {str(element).upper(): str(element) for element in
+                    (getattr(structure, "elements", None) or [])}
+        unknown = [element for element in entries
+                   if elements and element.upper() not in elements]
+        if not entries and not problems and not unknown:
+            set_hint(self.plus_u_hint, "")
+            return
+        parts = []
+        if entries:
+            parts.append("、".join(
+                f"{element} L={int(l_value)} U_eff={float(u_value):g} eV"
+                for element, (l_value, u_value) in entries.items()))
+        if unknown:
+            parts.append("⚠ " + "、".join(sorted(unknown))
+                         + " 不在结构里（结构元素："
+                         + " ".join(sorted(elements.values()))
+                         + "），这一项不会写进输入")
+        if problems:
+            parts.append("⚠ 读不懂：" + "、".join(repr(problem)
+                                                for problem in problems)
+                         + "（写 元素=U 或 元素=L:U，U 单位 eV）")
+        set_hint(self.plus_u_hint, "DFT+U：" + "；".join(parts),
+                 level="warning" if (unknown or problems) else "info")
 
     def _poisson_changed(self) -> None:
         """Offer only the solvers the manual allows for this periodicity."""
@@ -5643,6 +5711,17 @@ class GenerateTab(QWidget):
                     for element, value in sorted(setting.value.items())))
                 applied.append(setting)
                 continue
+            if setting.field == "plus_u" and isinstance(setting.value, dict):
+                # per-element Hubbard U: the form's line keeps "Fe=2:4.0" (the
+                # explicit L form), so no element can be mis-resolved later
+                items = sorted(setting.value.items())
+                self.w_plus_u.setText(", ".join(
+                    f"{element}={int(l_value)}:{float(u_value):g}"
+                    for element, (l_value, u_value) in items))
+                if items:
+                    self.w_plus_u_l.setValue(int(items[0][1][0]))
+                applied.append(setting)
+                continue
             widget = widgets.get(setting.field)
             if widget is None:
                 skipped.append(f"{setting.label}（界面里没有对应控件）")
@@ -5962,6 +6041,9 @@ class GenerateTab(QWidget):
         self.w_multiplicity.setValue(1)
         self.w_force_uks.setChecked(False)
         self.w_magnetization.clear()
+        self.w_plus_u.clear()
+        self.w_plus_u_l.setValue(2)
+        self.w_plus_u_method.setCurrentIndex(0)
 
         # ---- output ----
         self.w_project.clear()
@@ -6245,6 +6327,8 @@ class GenerateTab(QWidget):
             multiplicity=self.w_multiplicity.value(),
             uks=True if self.w_force_uks.isChecked() else None,
             magnetization=parse_magnetizations(self.w_magnetization.text()),
+            plus_u=parse_plus_u(self.w_plus_u.text(), self.w_plus_u_l.value()),
+            plus_u_method=self.w_plus_u_method.currentData(),
             periodic=self.w_periodic.currentData(),
             vacuum=self.w_vacuum.value() or None,
             cell=cell,
@@ -6644,6 +6728,7 @@ class GenerateTab(QWidget):
         # form honest after any edit, programmatic or not
         self._mm_visibility()
         self._update_kpoint_hint()      # the k-point table feeds this too
+        self._update_plus_u_hint()
         if hasattr(self, "_motion_forces_changed"):
             self._motion_forces_changed()
         if hasattr(self, "_trajectory_changed"):

@@ -169,6 +169,8 @@ DFT_ONLY_FIELDS = (
     # ... and no electrons, so no total charge and no spin multiplicity either
     # (the charges come from the force field, not from the input)
     "charge", "multiplicity", "uks", "magnetization",
+    # DFT+U lives in &KIND/&DFT_PLUS_U and &DFT/PLUS_U_METHOD - no &DFT, no U
+    "plus_u", "plus_u_method",
     # the Molden file *is* the orbitals: nothing to write without a wave function
     "print_molden", "molden_file", "molden_nlumo", "molden_unit",
     "molden_gto_kind", "molden_write_pseudo", "molden_write_cell",
@@ -581,6 +583,26 @@ RULES += (
             "（> 1 会自动写 UKS T），或者勾上「强制 UKS」做开壳层单重态"),
         "FORCE_EVAL/SUBSYS/KIND/MAGNETIZATION（+ FORCE_EVAL/DFT/UKS）",
         flags=("--magnetization",),
+    ),
+    #: DFT+U is switched on by the per-KIND ``&DFT_PLUS_U`` sections
+    #: (``qs_kind_types.F`` reads the section parameter before L/U); the method
+    #: keyword alone switches nothing on, and the default L is only a parser
+    #: default.  Say so instead of writing keywords that do nothing.
+    Rule(
+        "plus_u_l",
+        lambda spec, structure: bool(spec.plus_u),
+        "还没填 U（界面的「DFT+U」/ 命令行的 --plus-u）：不会有 &DFT_PLUS_U 段，"
+        "L 用不上",
+        "FORCE_EVAL/SUBSYS/KIND/DFT_PLUS_U/L",
+        flags=("--plus-u-l",),
+    ),
+    Rule(
+        "plus_u_method",
+        lambda spec, structure: bool(spec.plus_u),
+        "还没填 U：没有任何 &KIND/&DFT_PLUS_U 段，PLUS_U_METHOD 不起作用"
+        "（CP2K 的开关是 &DFT_PLUS_U 段；默认投影方法本来就是 MULLIKEN）",
+        "FORCE_EVAL/DFT/PLUS_U_METHOD",
+        flags=("--plus-u-method",),
     ),
     # ---------------- metadynamics ----------------
     #: The whole ``&COLVAR``/``&METADYN`` pair belongs to an MD run: the bias is

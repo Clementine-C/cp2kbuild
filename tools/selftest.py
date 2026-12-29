@@ -1921,6 +1921,73 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         failures += 1
         print("  FAIL 收敛阈值没写对（默认 / 设值 / GEO_OPT vs CELL_OPT）")
 
+    # ---- DFT+U：&DFT PLUS_U_METHOD + &KIND/&DFT_PLUS_U --------------------- #
+    from cp2kbuild.recipes import parse_plus_u
+    plus_text = render_document(
+        build(Spec(task="energy", structure=silicon, plus_u={"Si": (2, 4.0)},
+                   plus_u_method="LOWDIN"), index).sections, title="t", notes=[])
+    no_plus_text = render_document(
+        build(Spec(task="energy", structure=silicon), index).sections,
+        title="t", notes=[])
+    method_only_text = render_document(
+        build(Spec(task="energy", structure=silicon,
+                   plus_u_method="LOWDIN"), index).sections, title="t", notes=[])
+    if ("&DFT_PLUS_U" in plus_text and "L 2" in plus_text
+            and "U_MINUS_J [eV] 4.0" in plus_text
+            and "PLUS_U_METHOD LOWDIN" in plus_text
+            and "DFT_PLUS_U" not in no_plus_text
+            and "PLUS_U_METHOD" not in no_plus_text
+            and "DFT_PLUS_U" not in method_only_text
+            and "PLUS_U_METHOD" not in method_only_text):
+        print("  ok   DFT+U：每个元素一个 &KIND/&DFT_PLUS_U（L + U_MINUS_J [eV]），"
+              "PLUS_U_METHOD 只在有 U 时写；不填时默认输出不变")
+    else:
+        failures += 1
+        print("  FAIL DFT+U 段没写对 / 默认输出被改了")
+    parsed_plus = parse_plus_u("Fe=4.0, Ce=3:5.0, o:1:2.5")
+    problems: list[str] = []
+    parsed_bad = parse_plus_u("Fe=, xx=oops, Ni=2:3.0", problems=problems)
+    if (parsed_plus.get("Fe") == (2, 4.0) and parsed_plus.get("Ce") == (3, 5.0)
+            and parsed_plus.get("O") == (1, 2.5)
+            and parsed_bad == {"Ni": (2, 3.0)} and len(problems) == 2):
+        print("  ok   DFT+U 的行语法：Fe=4.0 / Ce=3:5.0 / 小写元素，坏项被点名跳过")
+    else:
+        failures += 1
+        print(f"  FAIL parse_plus_u 不对：{parsed_plus} / {parsed_bad} / {problems}")
+    lowdin_kpoints = (
+        "&FORCE_EVAL\n METHOD QUICKSTEP\n &DFT\n  BASIS_SET_FILE_NAME x\n"
+        "  POTENTIAL_FILE_NAME y\n  PLUS_U_METHOD LOWDIN\n  &KPOINTS\n"
+        "   SCHEME MONKHORST-PACK 2 2 2\n  &END KPOINTS\n &END DFT\n"
+        " &SUBSYS\n   &CELL\n    ABC 5 5 5\n   &END CELL\n   &COORD\n"
+        "    Si 0 0 0\n   &END COORD\n   &KIND Si\n    &DFT_PLUS_U\n"
+        "     L 2\n     U_MINUS_J [eV] 4.0\n    &END DFT_PLUS_U\n"
+        "   &END KIND\n  &END SUBSYS\n&END FORCE_EVAL")
+
+    def _plus_levels(body: str, code: str) -> list[str]:
+        from cp2kbuild.parser import parse_input
+        parsed = parse_input(body)
+        return [d.level for d in validator.run(parsed.sections,
+                                               parsed.directives)
+                if d.code == code]
+
+    if _plus_levels(lowdin_kpoints, "plus-u-lowdin-kpoints") == ["error"]:
+        print("  ok   DFT+U 的 LOWDIN + k 点 → error（CP2K 直接中止）")
+    else:
+        failures += 1
+        print("  FAIL DFT+U 的 LOWDIN + k 点没报 error")
+    no_method = lowdin_kpoints.replace("  PLUS_U_METHOD LOWDIN\n", "")
+    if not _plus_levels(no_method, "plus-u-lowdin-kpoints"):
+        print("  ok   DFT+U 默认 MULLIKEN + k 点：不报 LOWDIN 的错")
+    else:
+        failures += 1
+        print("  FAIL 默认 MULLIKEN 配 k 点被误报")
+    zero_u = no_method.replace("U_MINUS_J [eV] 4.0", "U_MINUS_J 0.0")
+    if _plus_levels(zero_u, "plus-u-zero") == ["warning"]:
+        print("  ok   DFT+U 的 U_MINUS_J 是 0 → warning（修正项为 0）")
+    else:
+        failures += 1
+        print("  FAIL U_MINUS_J=0 没警告")
+
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,
                   magnetization={"O": 2.0}, scf="DIAGONALIZATION",

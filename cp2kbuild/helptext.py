@@ -629,6 +629,41 @@ HELP: dict[str, Help] = {
         "D3 用零阻尼，要和老文献对照时选。\n"
         "REFERENCE_FUNCTIONAL 会自动跟着上面的泛函走。",
         "FORCE_EVAL/DFT/XC/VDW_POTENTIAL"),
+    "plus_u": Help(
+        "**DFT+U（Hubbard U）**：给过渡金属的 d 电子、稀土/锕系 f 电子或某些氧 p 电子"
+        "加一个正比于占据数的修正，用来打开被自相互作用误差压小的带隙/局域磁矩。\n"
+        "语法（同一行里用逗号分隔多个元素）：\n"
+        "• `Fe=4.0` —— `U_MINUS_J`（记作 U_eff = U − J，**单位 eV**），L 用下面那个"
+        "「L」微调框（默认 2 = d 轨道）；\n"
+        "• `Ce=3:5.0` —— 单独指定这个元素的 L（3 = f），后面是 U_eff；\n"
+        "• 填 `Fe=2:4.0` 或两行 `Fe=4.0` + L=2 都一样，写进 `&KIND Fe / &DFT_PLUS_U`，"
+        "里面是 `L 2` 和 `U_MINUS_J [eV] 4.0`。\n"
+        "**留空 = 不做 DFT+U**（不写任何 `&DFT_PLUS_U` 段，输出和以前一模一样）。\n"
+        "**要用 UKS**：给磁性元素加 U 时同时把「自旋多重度」调大（>1 会自动写 UKS T）"
+        "或勾「强制 UKS」，否则 RKS 也能跑但磁矩被压成 0。\n"
+        "**L 要和你要修正的壳层对应**：3d 用 2、4f 用 3、2p 用 1；写错壳层修正就落不到"
+        "你想修正的轨道上。\n"
+        "**U 的取值要自己收敛**：常见 3d 体系的 U_eff 在 2–6 eV 之间，不同泛函/基组会和"
+        "文献有差别；先做一个 U 扫描（几组 0/2/4/6 eV）看带隙、磁矩、晶胞常数怎么变，"
+        "再定值。工具不会替你猜 U。\n"
+        "注意它和 `&KIND/&BS`（破缺对称）是两套东西，可以同时用但不要互相指望。",
+        "FORCE_EVAL/SUBSYS/KIND/DFT_PLUS_U", "U_MINUS_J"),
+    "plus_u_l": Help(
+        "DFT+U 的 **L（轨道角动量量子数）**：受修正的壳层是哪个。\n"
+        "• L=0 s、1 p（如 O 2p）、2 d（**过渡金属默认**）、3 f（稀土/锕系）；\n"
+        "• 这个微调框只是「`元素=U` 没写 L 时用哪个 L」，会对每个 &DFT_PLUS_U 段都写 "
+        "`L <值>`；如果某个元素要别的 L，就在 U 那一行写 `Ce=3:5.0`。\n"
+        "• CP2K 自己的默认是 L = −1（等于没指定），所以工具总会写一个 L。",
+        "FORCE_EVAL/SUBSYS/KIND/DFT_PLUS_U", "L"),
+    "plus_u_method": Help(
+        "`&DFT PLUS_U_METHOD`：DFT+U 用哪种电荷投影来算占据数。\n"
+        "• **MULLIKEN**（CP2K 默认，最省，一般够用）；\n"
+        "• **LOWDIN**：对角化重叠矩阵、更贵也更稳；**不能和 k 点一起用**"
+        "（CP2K 直接中止：`Lowdin option with k-points NYA in DFT+U`）；\n"
+        "• **MULLIKEN_CHARGES**：Mulliken 的总轨道布居（GOP）。\n"
+        "选「跟随 CP2K 默认」= 不写这个关键字（等价于 MULLIKEN）。"
+        "注意它只在填了 U 时才有意义：只写它不会打开 DFT+U。",
+        "FORCE_EVAL/DFT", "PLUS_U_METHOD"),
     "cutoff": Help(
         "平面波截断（最细网格）。**这是最需要你自己收敛的参数**。\n"
         "经验起点：SZV≈350、DZVP≈400、TZVP≈600、TZV2P≈700 Ry。\n"

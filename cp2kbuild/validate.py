@@ -1674,6 +1674,61 @@ class Validator:
                     hint="闭壳层没有 α/β 两个自旋通道，这个初猜磁矩不会被用；"
                          "要算磁性体系就加 UKS T 并把 MULTIPLICITY 设成 2S+1")
 
+    def _check_plus_u(self, dft: Section, subsys: Section | None) -> None:
+        """DFT+U: the ``&KIND/&DFT_PLUS_U`` switch and the method beside it.
+
+        The per-kind section parameter is what turns the correction on
+        (``qs_kind_types.F`` reads ``_SECTION_PARAMETERS_`` first, then L and
+        U); ``PLUS_U_METHOD`` only picks the projection.  LOWDIN with k-points
+        is a hard CP2K abort: "Lowdin option with k-points NYA in DFT+U"
+        (``dft_plus_u.F``).
+        """
+        blocks: list[tuple[str, Section]] = []
+        if subsys is not None:
+            for kind in subsys.subsections("KIND"):
+                name = kind.parameter if isinstance(kind.parameter, str) else "?"
+                if not name:
+                    name = str(kind.get("ELEMENT") or "?")
+                for block in kind.subsections("DFT_PLUS_U"):
+                    if section_enabled(block):
+                        blocks.append((name, block))
+        if not blocks:
+            if dft.get("PLUS_U_METHOD") is not None:
+                self._add("info", "plus-u-method-without-sections",
+                          "写了 PLUS_U_METHOD 但没有任何 &KIND/&DFT_PLUS_U 段："
+                          "DFT+U 不会打开",
+                          path="CP2K_INPUT/FORCE_EVAL/DFT",
+                          hint="开关是每个 &KIND 里的 &DFT_PLUS_U 段"
+                               "（界面「DFT+U（Hubbard U）」填 元素=U）；"
+                               "只写 PLUS_U_METHOD 只是选了投影方法")
+            return
+        method = str(dft.get("PLUS_U_METHOD") or "MULLIKEN").upper()
+        kpoints = next((section for section in dft.subsections("KPOINTS")
+                        if section_enabled(section)), None)
+        if kpoints is not None and method == "LOWDIN":
+            self._add("error", "plus-u-lowdin-kpoints",
+                      "DFT+U 用 LOWDIN 配 k 点：CP2K 会中止"
+                      "（`Lowdin option with k-points NYA in DFT+U`）",
+                      path="CP2K_INPUT/FORCE_EVAL/DFT",
+                      hint="k 点计算用 PLUS_U_METHOD MULLIKEN（CP2K 默认），"
+                           "或者去掉 &KPOINTS")
+        for name, block in blocks:
+            l_value = _as_int(block.get("L", -1), -1)
+            if l_value < 0:
+                self._add("warning", "plus-u-without-l",
+                          f"&KIND {name} 的 &DFT_PLUS_U 没写 L（CP2K 默认 -1）",
+                          path="CP2K_INPUT/FORCE_EVAL/SUBSYS/KIND",
+                          hint="L 是受修正轨道的角动量（2 = d、3 = f）；"
+                               "本工具总会写 L")
+            u_value = _as_float(block.get("U_MINUS_J", 0.0), 0.0)
+            if u_value <= 0:
+                self._add("warning", "plus-u-zero",
+                          f"&KIND {name} 的 &DFT_PLUS_U 里 U_MINUS_J = {u_value:g}："
+                          "没有正的 U，修正项就是 0",
+                          path="CP2K_INPUT/FORCE_EVAL/SUBSYS/KIND",
+                          hint="U_MINUS_J = U_eff = U - J（eV，界面里填 元素=U）；"
+                               "旧写法 U/J 只对 PW 路线有效")
+
     def _check_dft(self, dft: Section, subsys: Section | None,
                    elements: list[str], motion: Section | None,
                    run_type: str, qs_method: str = "GPW") -> None:
@@ -1716,6 +1771,7 @@ class Validator:
                                    or multiplicity > 1)
         self._check_mixing_mag(dft, spin_polarised=bool(uks_flag)
                                or multiplicity > 1)
+        self._check_plus_u(dft, subsys)
         if multiplicity_value is not None and elements and subsys is not None:
             if not has_preprocessor(multiplicity_value) and not has_preprocessor(charge):
                 electrons = self._count_electrons(subsys)

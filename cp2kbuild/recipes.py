@@ -27,6 +27,16 @@ TASKS = (
     "energy", "geo_opt", "cell_opt", "md", "freq", "band", "pdos", "neb",
 )
 
+#: ``&DFT PLUS_U_METHOD`` values (``input_cp2k_dft.F``: LOWDIN, MULLIKEN,
+#: MULLIKEN_CHARGES; CP2K's default is MULLIKEN).  The order is the one the
+#: interface shows; LOWDIN is the expensive/robust one.
+PLUS_U_METHODS = ("MULLIKEN", "LOWDIN", "MULLIKEN_CHARGES")
+
+#: Hartree -> eV (CODATA 2018), used to read ``U_MINUS_J`` back: the keyword's
+#: declared unit is the Hartree (``unit_str="au_e"``) while the tool writes
+#: ``U_MINUS_J [eV] ...`` for the user's convenience.
+HARTREE_TO_EV = 27.211386245988
+
 RUN_TYPE_OF = {
     "energy": "ENERGY",
     "geo_opt": "GEO_OPT",
@@ -439,6 +449,14 @@ class Spec:
     #: atomic guess.  CP2K only reads it in a spin-polarised (UKS/LSD) run, which
     #: is what ``effective_uks`` reports; the couplings greys it out otherwise.
     magnetization: dict = field(default_factory=dict)
+    #: DFT+U (Hubbard): element -> ``(L, U_MINUS_J in eV)``, written as
+    #: ``&KIND ... / &DFT_PLUS_U`` (``L`` + ``U_MINUS_J [eV]``).  Empty = no
+    #: DFT+U sections at all, so the default input is untouched.  Built by
+    #: :func:`parse_plus_u`, which is also what the command line and the form use.
+    plus_u: dict = field(default_factory=dict)
+    #: ``&DFT PLUS_U_METHOD``: MULLIKEN / LOWDIN / MULLIKEN_CHARGES.  None = not
+    #: written (CP2K's default is MULLIKEN).
+    plus_u_method: str | None = None
     periodic: str | None = None
     vacuum: float | None = None
     cell: Cell | None = None
@@ -958,6 +976,15 @@ def dft_section(spec: Spec, setup: Setup, structure: Structure | None,
     elif spec.multiplicity != 1:
         dft.set("MULTIPLICITY", int(spec.multiplicity))
 
+    # ---- DFT+U (Hubbard) ----
+    # Only written when there is at least one &DFT_PLUS_U kind section below:
+    # PLUS_U_METHOD alone switches nothing on (input_cp2k_dft.F gives the
+    # **sections** the correction, the method only picks the projection).
+    if spec.plus_u and spec.plus_u_method:
+        dft.set("PLUS_U_METHOD", spec.plus_u_method.upper(), comment=(
+            "DFT+U projection method (MULLIKEN default; LOWDIN is more robust "
+            "but CP2K aborts with k-points)"))
+
     # ---- multigrid ----
     cutoff = spec.cutoff or suggest_cutoff([a.basis for a in setup.assignments.values()])
     suggested = suggest_cutoff([a.basis for a in setup.assignments.values()])
@@ -1339,6 +1366,57 @@ def parse_magnetizations(text: str | None) -> dict:
     return out
 
 
+def parse_plus_u(text: str | None, default_l: int = 2,
+                 problems: list[str] | None = None) -> dict:
+    """Parse DFT+U entries into ``{"Fe": (2, 4.0), ...}`` (L, U_MINUS_J in eV).
+
+    The same syntax is used in the form and on the command line:
+
+    * ``Fe=4.0``     - U_MINUS_J in eV, L = ``default_l`` (the "d = 2" default)
+    * ``Fe=2:4.0``   - explicit L (0 = s ... 3 = f) and U_MINUS_J
+    * ``Fe:2:4.0``   - the same, or ``Fe 2 4.0``
+
+    Entries are separated by commas (semicolons and newlines work too) and the
+    element is canonicalised like the structure's.  Entries that cannot be
+    parsed are skipped and reported in ``problems`` when a list is passed.
+    """
+    from .structures import canonical_element
+
+    out: dict = {}
+    if not text:
+        return out
+    for chunk in str(text).replace(";", ",").replace("\n", ",").split(","):
+        piece = chunk.strip()
+        if not piece:
+            continue
+        if "=" in piece:
+            element, _, rest = piece.partition("=")
+        elif ":" in piece:
+            element, _, rest = piece.partition(":")
+        else:
+            element, _, rest = piece.partition(" ")
+        symbol = canonical_element(element.strip()) or element.strip()
+        fields = [part for part in rest.replace("=", ":")
+                  .replace(" ", ":").split(":") if part.strip()]
+        try:
+            if len(fields) == 1:
+                l_value, u_value = int(default_l), float(fields[0])
+            elif len(fields) == 2:
+                l_value, u_value = int(fields[0]), float(fields[1])
+            else:
+                raise ValueError(piece)
+        except ValueError:
+            if problems is not None:
+                problems.append(piece)
+            continue
+        if not symbol or l_value < 0:
+            if problems is not None:
+                problems.append(piece)
+            continue
+        out[symbol] = (l_value, u_value)
+    return out
+
+
 def effective_route(spec: Spec, force_diagonalization: bool = False) -> str:
     """Which SCF route a spec actually uses: ``"OT"`` or ``"DIAGONALIZATION"``.
 
@@ -1630,7 +1708,8 @@ def subsys_section(spec: Spec, setup: Setup, structure: Structure | None,
     # silently ignore them (see effective_uks / couplings.RULES)
     for kind in setup.kind_sections(
             h_to_d=spec.h_to_d,
-            magnetizations=(spec.magnetization if effective_uks(spec) else None)):
+            magnetizations=(spec.magnetization if effective_uks(spec) else None),
+            plus_u=spec.plus_u):
         subsys.add(kind)
     # metadynamics CVs live in &SUBSYS, and ``&METAVAR COLVAR n`` counts them in
     # exactly this order.  On the PLUMED route the CVs come from the PLUMED input

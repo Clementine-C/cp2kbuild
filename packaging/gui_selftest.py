@@ -154,6 +154,9 @@ def main() -> int:
         generate.w_basis_file.clear()
         generate.w_potential_file.clear()
         generate.w_functional.setCurrentText("PBE")
+        generate.w_plus_u.clear()
+        generate.w_plus_u_l.setValue(2)
+        generate.w_plus_u_method.setCurrentIndex(0)
         generate.w_print_level.setCurrentText("MEDIUM")
         generate.w_walltime.setValue(0)
         generate.w_scf.setCurrentIndex(0)
@@ -493,6 +496,79 @@ def main() -> int:
     pump(400)
     check(not generate.w_geo_max_force.isEnabled(),
           "MD 任务下收敛阈值变灰（只有优化才有）")
+
+    # ---- DFT+U（Hubbard U）：方法 / L / 每元素 U_MINUS_J -------------------- #
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("energy")
+    pump(400)
+    check(generate.w_plus_u.isVisibleTo(generate)
+          and generate.w_plus_u.isEnabled(),
+          "泛函组里有「DFT+U（Hubbard U）」控件")
+    check(not generate.w_plus_u_l.isEnabled()
+          and not generate.w_plus_u_method.isEnabled(),
+          "没填 U 时 L / 方法变灰（它们只在有 &DFT_PLUS_U 时起作用）")
+    check("DFT_PLUS_U" not in gui_text()
+          and "PLUS_U_METHOD" not in gui_text(),
+          "不填 DFT+U 时默认输出不变")
+    generate.w_plus_u.setText("Si=4.0")
+    pump(400)
+    check(generate.w_plus_u_l.isEnabled()
+          and generate.w_plus_u_method.isEnabled(),
+          "填了 U 后 L / 方法可用")
+    check("DFT+U：Si L=2 U_eff=4 eV" in generate.plus_u_hint.text(),
+          f"提示行说出读到的内容：{generate.plus_u_hint.text()!r}")
+    text = gui_text()
+    check("&DFT_PLUS_U" in text and "L 2" in text
+          and "U_MINUS_J [eV] 4.0" in text
+          and "PLUS_U_METHOD" not in text,
+          "DFT+U 写进 &KIND/&DFT_PLUS_U；默认不写 PLUS_U_METHOD（CP2K 默认 MULLIKEN）")
+    generate.w_plus_u_l.setValue(3)
+    pump(400)
+    check("L 3" in gui_text(), "改 L 会写进 L 3")
+    generate.w_plus_u_l.setValue(2)
+    compare("DFT+U Si=4.0",
+            ["new", "--task", "energy", "--structure", SILICON,
+             "--plus-u", "Si=4.0", "--stdout"])
+    generate.w_plus_u.setText("Si=2:4.0")
+    generate.w_plus_u_method.setCurrentIndex(
+        [i for i in range(generate.w_plus_u_method.count())
+         if generate.w_plus_u_method.itemData(i) == "LOWDIN"][0])
+    pump(400)
+    compare("DFT+U LOWDIN + 显式 L",
+            ["new", "--task", "energy", "--structure", SILICON,
+             "--plus-u", "Si=2:4.0", "--plus-u-method", "LOWDIN", "--stdout"])
+    # 结构里没有的元素：不写进输入，提示里要点名
+    generate.w_plus_u.setText("Cu=4.0")
+    pump(400)
+    check("Cu" in generate.plus_u_hint.text()
+          and "不在结构里" in generate.plus_u_hint.text()
+          and "DFT_PLUS_U" not in gui_text(),
+          f"元素不在结构里时提示：{generate.plus_u_hint.text()[:50]!r}")
+    # 读参数：把生成的输入读回来
+    generate.w_plus_u.setText("Si=2:4.0")
+    generate.w_plus_u_method.setCurrentIndex(
+        [i for i in range(generate.w_plus_u_method.count())
+         if generate.w_plus_u_method.itemData(i) == "LOWDIN"][0])
+    pump(400)
+    own = ROOT / "examples" / "generated" / "_tmp_plus_u"
+    own.mkdir(parents=True, exist_ok=True)
+    plus_inp = own / "plus_u.inp"
+    plus_inp.write_text(gui_text(), encoding="utf-8")
+    generate.w_plus_u.clear()
+    generate.w_plus_u_l.setValue(2)
+    generate.w_plus_u_method.setCurrentIndex(0)
+    pump(300)
+    generate.load_from_path(str(plus_inp))
+    pump(500)
+    generate.import_parameters()
+    pump(700)
+    check("Si" in generate.w_plus_u.text()
+          and "4" in generate.w_plus_u.text()
+          and generate.w_plus_u_method.currentData() == "LOWDIN",
+          f"「读参数」能读回 &DFT_PLUS_U 与 PLUS_U_METHOD："
+          f"{generate.w_plus_u.text()!r} / "
+          f"{generate.w_plus_u_method.currentData()!r}")
 
     reset_gui()
     # 4. MD

@@ -21,10 +21,10 @@ from .paths import is_frozen, read_template_text, write_template_text, write_tex
 from .cutoffkit import (DEFAULT_CUTOFFS, DEFAULT_FIXED_REL_CUTOFF,
                         DEFAULT_REL_CUTOFFS, build_cutoff_study)
 from .recipes import RUN_TYPE_OF as RUN_TYPES
-from .recipes import (MM_ROUTES, TASKS, BuildResult, MmLennardJones, MmMolecule,
-                      Spec, build, effective_route, is_classical,
-                      lennard_jones_pairs, mm_route, parse_magnetizations,
-                      structure_stem)
+from .recipes import (MM_ROUTES, PLUS_U_METHODS, TASKS, BuildResult,
+                      MmLennardJones, MmMolecule, Spec, build, effective_route,
+                      is_classical, lennard_jones_pairs, mm_route,
+                      parse_magnetizations, parse_plus_u, structure_stem)
 from .recipes import EXT_RESTART_TAKES
 from .recipes import prepare_structure as apply_structure_options
 from .structures import Cell, Structure, parse_cell_text, parse_numbers, read_structure
@@ -340,6 +340,18 @@ def add_common(parser: argparse.ArgumentParser) -> None:
                         help="initial spin per element in the atomic guess, e.g. "
                              "\"Fe=3,O=0.5\" (&KIND MAGNETIZATION); only written "
                              "for a spin-polarised run (multiplicity > 1 or --uks)")
+    parser.add_argument("--plus-u", default=None, metavar="E[=L]:U,...",
+                        help="DFT+U (Hubbard) per element: U_MINUS_J in eV, e.g. "
+                             "\"Fe=4.0,Ni=3.0\"; an explicit L can be given as "
+                             "\"Ce=3:5.0\" (L=2 d, 3 f).  Writes &KIND/&DFT_PLUS_U; "
+                             "empty = no DFT+U at all")
+    parser.add_argument("--plus-u-l", type=int, default=2, metavar="L",
+                        help="default angular momentum L for --plus-u entries that "
+                             "do not name one (default 2 = d orbitals)")
+    parser.add_argument("--plus-u-method", default=None, choices=PLUS_U_METHODS,
+                        help="&DFT PLUS_U_METHOD: MULLIKEN (CP2K default; only "
+                             "written when selected), LOWDIN or MULLIKEN_CHARGES. "
+                             "LOWDIN cannot be used with k-points (CP2K aborts)")
     parser.add_argument("--periodic", default=None,
                         choices=["XYZ", "XY", "XZ", "YZ", "X", "Y", "Z", "NONE"],
                         help="cell periodicity")
@@ -1584,6 +1596,9 @@ def spec_from_args(args) -> Spec:
         multiplicity=args.multiplicity,
         uks=args.uks,
         magnetization=parse_magnetizations(getattr(args, "magnetization", None)),
+        plus_u=parse_plus_u(getattr(args, "plus_u", None),
+                            getattr(args, "plus_u_l", 2)),
+        plus_u_method=getattr(args, "plus_u_method", None),
         periodic=args.periodic,
         vacuum=args.vacuum,
         cell=parse_cell(args.cell),
@@ -1833,6 +1848,17 @@ def _warn_ignored_settings(spec: Spec, args) -> None:
     poisson = poisson_solver_warning(spec, structure)
     if poisson:
         print(f"WARN  {poisson}。", file=sys.stderr)
+    # &KIND sections are written per element that is in the structure, so a
+    # --plus-u entry for an element that is not there would silently vanish
+    if spec.plus_u and structure is not None:
+        known = {str(element).upper()
+                 for element in (getattr(structure, "elements", None) or [])}
+        unknown = sorted(element for element in spec.plus_u
+                         if str(element).upper() not in known)
+        if unknown:
+            print(f"WARN  --plus-u 的 {'、'.join(unknown)} 不在结构里"
+                  "（&KIND 只给结构里的元素写），这一项不会写进输入",
+                  file=sys.stderr)
 
 
 def open_index(data_dir: str | None) -> tuple[DataIndex, Path | None]:

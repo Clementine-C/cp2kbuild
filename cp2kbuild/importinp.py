@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .parser import read_input
-from .recipes import WFN_EACH_CHOICES
+from .recipes import HARTREE_TO_EV, WFN_EACH_CHOICES
 
 #: the CV sub-blocks of ``&COLVAR``, as CP2K names them
 COLVAR_SECTIONS = ("DISTANCE", "ANGLE", "TORSION", "COORDINATION",
@@ -175,6 +175,8 @@ RULES: tuple[Rule, ...] = (
     Rule("level_shift", "LEVEL_SHIFT", ("FORCE_EVAL", "DFT", "SCF"), "LEVEL_SHIFT", "float"),
     Rule("ignore_convergence_failure", "没收敛也继续",
          ("FORCE_EVAL", "DFT", "SCF"), "IGNORE_CONVERGENCE_FAILURE", "bool"),
+    Rule("plus_u_method", "DFT+U 方法",
+         ("FORCE_EVAL", "DFT"), "PLUS_U_METHOD", "upper"),
     Rule("smearing", "展宽 SMEAR", ("FORCE_EVAL", "DFT", "SCF", "SMEAR")),
     Rule("smear_method", "展宽方法", ("FORCE_EVAL", "DFT", "SCF", "SMEAR"), "METHOD", "upper"),
     Rule("electronic_temperature", "电子温度",
@@ -766,6 +768,38 @@ def _derive(sections: list, report: ImportReport) -> None:
         if spins:
             _add(report, "magnetization", "初始磁矩（每个元素）", spins,
                  "FORCE_EVAL/SUBSYS/KIND/MAGNETIZATION")
+        # DFT+U: ``&KIND ... / &DFT_PLUS_U`` -> element -> (L, U_MINUS_J in eV).
+        # The generator writes ``U_MINUS_J [eV] 4.0``; a hand-written keyword
+        # without an annotation uses CP2K's declared unit for it (Hartree,
+        # ``unit_str="au_e"``), so read the unit actually on the keyword and
+        # normalise to eV; an exotic unit the form cannot convert is skipped
+        # rather than guessed.
+        hubbard: dict = {}
+        for kind in subsys.subsections("KIND"):
+            name = str(kind.parameter or "").strip()
+            element = str(kind.get("ELEMENT", name) or name).strip()
+            if not element:
+                continue
+            for block in kind.subsections("DFT_PLUS_U"):
+                if block.parameter is not None and not _bool(block.parameter):
+                    continue
+                keyword = block.keyword("U_MINUS_J")
+                if keyword is None or not keyword.values:
+                    continue
+                u_value = _num(keyword.values[0], "float")
+                if u_value is None:
+                    continue
+                unit = (keyword.unit or "").strip().upper()
+                if unit in ("AU_E", "HARTREE", "ENERGY", "INTERNAL_CP2K", ""):
+                    u_value *= HARTREE_TO_EV
+                elif unit != "EV":
+                    continue
+                l_value = _num(block.get("L"), "int")
+                hubbard[element] = (l_value if l_value is not None else -1,
+                                    u_value)
+        if hubbard:
+            _add(report, "plus_u", "DFT+U（每个元素）", hubbard,
+                 "FORCE_EVAL/SUBSYS/KIND/DFT_PLUS_U")
         for kind in subsys.subsections("KIND"):
             name = str(kind.parameter or "").strip().upper()
             element = str(kind.get("ELEMENT", name) or name).strip().upper()
