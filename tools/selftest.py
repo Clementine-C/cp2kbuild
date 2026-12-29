@@ -2025,6 +2025,24 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
     else:
         failures += 1
         print("  FAIL 只有 PLUS_U 打印键没有 DFT+U 时没提示")
+    dftu_body = print_body.replace(
+        "   &KIND Si\n    BASIS_SET DZVP\n    POTENTIAL GTH-PBE\n   &END KIND\n",
+        "   &KIND Si\n    BASIS_SET DZVP\n    POTENTIAL GTH-PBE\n"
+        "    &DFT_PLUS_U\n     L 2\n     U_MINUS_J [eV] 4.0\n"
+        "    &END DFT_PLUS_U\n   &END KIND\n")
+    low_level_body = ("&GLOBAL\n PRINT_LEVEL LOW\n&END GLOBAL\n" + dftu_body)
+    medium_level_body = ("&GLOBAL\n PRINT_LEVEL MEDIUM\n&END GLOBAL\n" + dftu_body)
+    if _plus_levels(low_level_body, "plus-u-print-low-level") == ["warning"]:
+        print("  ok   PRINT_LEVEL LOW + &PRINT/&PLUS_U → warning"
+              "（dft_plus_u.F 的表要 print_level > low_print_level）")
+    else:
+        failures += 1
+        print("  FAIL PRINT_LEVEL LOW 时没提示 PLUS_U 的表不会打")
+    if not _plus_levels(medium_level_body, "plus-u-print-low-level"):
+        print("  ok   PRINT_LEVEL MEDIUM 时不报这个 warning")
+    else:
+        failures += 1
+        print("  FAIL PRINT_LEVEL MEDIUM 时误报")
 
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,

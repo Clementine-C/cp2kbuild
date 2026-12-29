@@ -810,6 +810,7 @@ class Validator:
                                       strict_kinds=qmmm is None)
         if dft is not None:
             self._check_dft(dft, subsys, elements, motion, run_type, qs_method)
+            self._check_plus_u_print_level(dft, global_section)
         if motion is not None:
             self._check_motion(motion, run_type, dft, subsys, method, force_eval)
         self._check_vibrational(top.get("VIBRATIONAL_ANALYSIS"), run_type)
@@ -1740,6 +1741,35 @@ class Validator:
                           path="CP2K_INPUT/FORCE_EVAL/SUBSYS/KIND",
                           hint="U_MINUS_J = U_eff = U - J（eV，界面里填 元素=U）；"
                                "旧写法 U/J 只对 PW 路线有效")
+
+    def _check_plus_u_print_level(self, dft: Section,
+                                  global_section: Section | None) -> None:
+        """``&DFT/&PRINT/&PLUS_U``'s occupancy table needs PRINT_LEVEL above LOW.
+
+        ``dft_plus_u.F`` takes ``print_level = logger%iter_info%print_level``
+        (the global level) and guards the "DFT+U occupations" header and rows
+        with ``should_output .AND. (print_level > low_print_level)`` - so
+        SILENT/LOW suppresses the table even with ``&PLUS_U ON`` and the right
+        EACH/ADD_LAST.  The ``U(eff)`` ramping lines are not guarded by it.
+        """
+        if global_section is None:
+            return
+        level = str(global_section.get("PRINT_LEVEL", "") or "").strip().upper()
+        if level not in ("SILENT", "LOW"):
+            return
+        printer = dft.subsection("PRINT")
+        if printer is None:
+            return
+        if not any(section_enabled(section)
+                   for section in printer.subsections("PLUS_U")):
+            return
+        self._add("warning", "plus-u-print-low-level",
+                  f"PRINT_LEVEL 是 {level}：&DFT/&PRINT/&PLUS_U 的占据表不会打印",
+                  path="CP2K_INPUT/GLOBAL",
+                  hint="`dft_plus_u.F` 打这张表时要求全局 print_level > "
+                       "low_print_level（`should_output .AND. (print_level > "
+                       "low_print_level)`）——把 PRINT_LEVEL 提到 MEDIUM（默认）"
+                       "或更高；只把 &PLUS_U 的参数写成 ON 不够")
 
     def _check_dft(self, dft: Section, subsys: Section | None,
                    elements: list[str], motion: Section | None,

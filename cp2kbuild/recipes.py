@@ -457,12 +457,18 @@ class Spec:
     #: ``&DFT PLUS_U_METHOD``: MULLIKEN / LOWDIN / MULLIKEN_CHARGES.  None = not
     #: written (CP2K's default is MULLIKEN).
     plus_u_method: str | None = None
-    #: ``&DFT/&PRINT/&PLUS_U``: the DFT+U **occupation matrices** (q), their
-    #: eigenvalues/eigenvectors, and the ramping U(eff) - what U really does to
-    #: the shells (``dft_plus_u.F``).  Only written when ``plus_u`` is filled.
+    #: ``&DFT/&PRINT/&PLUS_U``: the DFT+U **occupation numbers** - per kind,
+    #: per atom, per shell the diagonal occupations of the corrected shell
+    #: (m = -l..l) plus the Trace, and the ramping U(eff) - what U really does
+    #: to the shells (``dft_plus_u.F``).  The full q matrix and its
+    #: eigenvalues/eigenvectors are behind a hard-wired ``debug = .FALSE.`` in
+    #: that file (source change, no input keyword).  Only written when ``plus_u``
+    #: is filled and at least one of its elements is in the structure.
     #: CP2K registers that print key at print_level HIGH with EACH QS_SCF 0, so
     #: a bare section prints nothing at the tool's default MEDIUM; the writer
-    #: sends ``&PLUS_U ON`` plus an explicit EACH and ADD_LAST.
+    #: sends ``&PLUS_U ON`` plus an explicit EACH and ADD_LAST.  The table also
+    #: needs a **global** PRINT_LEVEL above LOW (``dft_plus_u.F``:
+    #: ``should_output .AND. (print_level > low_print_level)``).
     print_plus_u: bool = False
     #: ``&EACH QS_SCF`` of the ``&PLUS_U`` print key: every N SCF iterations;
     #: 0 = only the last (converged) SCF iteration, via ADD_LAST SYMBOLIC.
@@ -2492,12 +2498,20 @@ def plus_u_print(spec: Spec) -> Section:
     ``&EACH QS_SCF N`` and ``ADD_LAST SYMBOLIC``.  FILENAME stays the default
     ``__STD_OUT__``, i.e. the tables go to the normal log - the same place the
     DFT+U energy line is printed from ``qs_scf_output.F``.
+
+    One more gate lives in ``dft_plus_u.F``: the header/rows are printed only
+    when ``print_level > low_print_level`` for the **global** print level, so a
+    run with PRINT_LEVEL LOW/SILENT prints nothing for the table even with the
+    key ON (``validate`` warns as ``plus-u-print-low-level``); the default
+    MEDIUM is fine.  The full q matrix and its eigenvalues stay behind the
+    hard-wired ``debug = .FALSE.`` in that file.
     """
     every = max(0, int(spec.plus_u_print_every or 0))
     block = Section("PLUS_U", "ON", comment=(
-        "DFT+U occupation matrices q (and their eigenvalues/eigenvectors) for "
-        "every kind/atom with a &DFT_PLUS_U section; printed into the log as "
-        f"\"DFT+U occupations ...\"; {MANUAL}CP2K_INPUT/FORCE_EVAL/DFT/PRINT/PLUS_U.html"))
+        "DFT+U occupation table: per atom/shell the diagonal occupations "
+        "(m = -l..l) and Trace of the corrected shell; the full q matrix is "
+        "only printed with the hard-wired debug flag in dft_plus_u.F; "
+        f"{MANUAL}CP2K_INPUT/FORCE_EVAL/DFT/PRINT/PLUS_U.html"))
     each = Section("EACH", comment=(
         "QS_SCF counts SCF iterations inside one force evaluation (0 = nothing "
         "during the iterations, only the ADD_LAST dump)" if not every else

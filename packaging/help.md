@@ -665,10 +665,12 @@ DFT+U 的 **L（轨道角动量量子数）**：受修正的壳层是哪个。
 
 *标识*：`print_plus_u`
 
-**打印 DFT+U 的占据矩阵**（`&DFT/&PRINT/&PLUS_U`）：每个带 `&DFT_PLUS_U` 的原子种类、每个原子，打印 q 矩阵、它的本征值/本征向量，以及 U 斜坡时当前的 U(eff)（`dft_plus_u.F` 的 `DFT+U occupations ...` 表）。
+**打印 DFT+U 占据**（`&DFT/&PRINT/&PLUS_U`）：每个带 `&DFT_PLUS_U` 的原子种类、每个原子，打印修正壳层的占据数表 `DFT+U occupations ...`：按壳层分块（Shell）把 m 分量（d 就是 −2..2）的**对角占据数**和 **Trace** 列出来；U 斜坡时另有 `Kind name: ... U(eff) = ... eV`。
 • 这是**看 DFT+U 到底修正了哪个壳层、占据数对不对**的地方；DFT+U 能量（`DFT+U energy:`）本来就会在 SCF 末尾打印，不需要这个键。
+• **完整的 q 矩阵和它的本征值/本征向量默认不打**：`dft_plus_u.F` 里有个写死的 `debug = .FALSE.`（`lowdin`/`mulliken` 两个子程序各一处），只有改源码重编译才看得到，输入里没有关键字能打开它。
 • 输出进**主日志**（`FILENAME` 默认 `__STD_OUT__`，也就是 cp2k 的 `.out`），不是单独文件；刷屏怕长可以调下面的间隔。
 • CP2K 把这一键注册在 `PRINT_LEVEL HIGH`、`EACH QS_SCF 0`——所以裸写 `&PLUS_U`在默认 MEDIUM 下**什么都不打印**；工具写的是 `&PLUS_U ON` + `&EACH QS_SCF N` + `ADD_LAST SYMBOLIC`，保证真能打出来。
+• 还有一个独立条件：`dft_plus_u.F` 打这张表时要求**全局 `PRINT_LEVEL > LOW`**（`print_level > low_print_level`）。全局设成 LOW/SILENT 时，即使打印键 ON、EACH/ADD_LAST 都对，这张表也不打（只有 U(eff) 那几行不受它限制）；默认 MEDIUM 没问题，校验器会给 `plus-u-print-low-level`。
 • 没填 DFT+U（没有任何 `&DFT_PLUS_U` 段）时这个键没有东西可打，控件会变灰。
 
 手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/FORCE_EVAL/DFT/PRINT/PLUS_U.html>
