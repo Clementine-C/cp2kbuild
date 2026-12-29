@@ -669,8 +669,9 @@ DFT+U 的 **L（轨道角动量量子数）**：受修正的壳层是哪个。
 • 这是**看 DFT+U 到底修正了哪个壳层、占据数对不对**的地方；DFT+U 能量（`DFT+U energy:`）本来就会在 SCF 末尾打印，不需要这个键。
 • **完整的 q 矩阵和它的本征值/本征向量默认不打**：`dft_plus_u.F` 里有个写死的 `debug = .FALSE.`（`lowdin`/`mulliken` 两个子程序各一处），只有改源码重编译才看得到，输入里没有关键字能打开它。
 • 输出进**主日志**（`FILENAME` 默认 `__STD_OUT__`，也就是 cp2k 的 `.out`），不是单独文件；刷屏怕长可以调下面的间隔。
-• CP2K 把这一键注册在 `PRINT_LEVEL HIGH`、`EACH QS_SCF 0`——所以裸写 `&PLUS_U`在默认 MEDIUM 下**什么都不打印**；工具写的是 `&PLUS_U ON` + `&EACH QS_SCF N` + `ADD_LAST SYMBOLIC`，保证真能打出来。
-• 还有一个独立条件：`dft_plus_u.F` 打这张表时要求**全局 `PRINT_LEVEL > LOW`**（`print_level > low_print_level`）。全局设成 LOW/SILENT 时，即使打印键 ON、EACH/ADD_LAST 都对，这张表也不打（只有 U(eff) 那几行不受它限制）；默认 MEDIUM 没问题，校验器会给 `plus-u-print-low-level`。
+• CP2K 把这一键注册在 `PRINT_LEVEL HIGH`、`EACH QS_SCF 0`——所以裸写 `&PLUS_U`在默认 MEDIUM 下**什么都不打印**；工具写的是 `&PLUS_U ON` + `&EACH QS_SCF N`（N≥1，默认 1 = 每步 SCF 迭代都打）。
+• **不要靠 `ADD_LAST`**：这个键在「建 KS 矩阵」时调用，而 `qs_scf.F` 是在 SCF 循环**结束**之后才把本次迭代标成 last（`cp_iterate(last=.TRUE.)` 在退出判断之后），所以 `EACH QS_SCF 0` + `ADD_LAST` 实际上一次都不打——实测过一个 ENERGY 任务就是这样（表完全不出现）。所以这里只写 N≥1，默认 1；N>1 只在迭代号是 N 的倍数时打，收敛得早就可能一次都没有。
+• 还有一个独立条件：`dft_plus_u.F` 打这张表时要求**全局 `PRINT_LEVEL > LOW`**（`print_level > low_print_level`）。全局设成 LOW/SILENT 时，即使打印键 ON、EACH 也对，这张表也不打（只有 U(eff) 那几行不受它限制）；默认 MEDIUM 没问题，校验器会给 `plus-u-print-low-level`。
 • 没填 DFT+U（没有任何 `&DFT_PLUS_U` 段）时这个键没有东西可打，控件会变灰。
 
 手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/FORCE_EVAL/DFT/PRINT/PLUS_U.html>
@@ -680,9 +681,10 @@ DFT+U 的 **L（轨道角动量量子数）**：受修正的壳层是哪个。
 *标识*：`plus_u_print_every`
 
 `&PRINT/&PLUS_U` 的 `&EACH QS_SCF`：**每 N 个 SCF 迭代**打印一次 DFT+U 占据。
-• **0 = 只在 SCF 收敛的那一次迭代**（靠 `ADD_LAST SYMBOLIC`），单点/优化/只想看最终占据时最省事；
-• N = 1 每步都打（CP2K 自己的 `tests/QS/regtest-plus_u` 就这么写），想看占据在 SCF 里怎么演化时用；大体系会刷屏，一般填 5–20。
-它数的是**同一次力计算内部的 SCF 迭代**，不是 MD / 优化步。
+• **默认 1 = 每步 SCF 迭代都打**（CP2K 自己的 `tests/QS/regtest-plus_u` 就这么写），这是唯一保证一定出表的设置；
+• N > 1 只在迭代号是 N 的倍数时打，SCF 收敛得早（迭代号不是 N 的倍数）就可能一次都没有——想看某一次的话把 N 调小或填 1；
+• **没有「只在收敛时」这个选项**：`ADD_LAST` 对这个键不起作用（`dft_plus_u.F` 在 KS 矩阵阶段调用，早于 `qs_scf.F` 给 QS_SCF 迭代打 last 标记），所以 0 会完全不输出。
+它数的是**同一次力计算内部的 SCF 迭代**，不是 MD / 优化步。大体系每步打会刷屏，可以填 5–20，但要接受上面那条「可能一次都没有」的代价。
 
 手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/FORCE_EVAL/DFT/PRINT/PLUS_U/EACH.html#CP2K_INPUT.FORCE_EVAL.DFT.PRINT.PLUS_U.EACH.QS_SCF>
 

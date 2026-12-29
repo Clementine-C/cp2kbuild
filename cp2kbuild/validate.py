@@ -811,6 +811,7 @@ class Validator:
         if dft is not None:
             self._check_dft(dft, subsys, elements, motion, run_type, qs_method)
             self._check_plus_u_print_level(dft, global_section)
+            self._check_plus_u_print_each(dft)
         if motion is not None:
             self._check_motion(motion, run_type, dft, subsys, method, force_eval)
         self._check_vibrational(top.get("VIBRATIONAL_ANALYSIS"), run_type)
@@ -1770,6 +1771,42 @@ class Validator:
                        "low_print_level（`should_output .AND. (print_level > "
                        "low_print_level)`）——把 PRINT_LEVEL 提到 MEDIUM（默认）"
                        "或更高；只把 &PLUS_U 的参数写成 ON 不够")
+
+    def _check_plus_u_print_each(self, dft: Section) -> None:
+        """The ``&PRINT/&PLUS_U`` key needs ``EACH QS_SCF`` > 0 to ever print.
+
+        The key's EACH defaults to ``QS_SCF 0`` (``input_cp2k_print_dft.F``:
+        each_iter_names="QS_SCF", each_iter_values=[0]) and ADD_LAST cannot
+        rescue it: plus_u() runs inside the KS-matrix build, before
+        ``qs_scf.F`` sets the QS_SCF level's last-iteration tag
+        (``cp_iterate(last=.TRUE.)`` after the loop's exit test), so the flag is
+        still false when the key asks.  A real ENERGY run with ``EACH QS_SCF 0``
+        + ``ADD_LAST SYMBOLIC`` printed nothing at all.  ``QS_SCF 1`` prints
+        every SCF iteration (what CP2K's own regtests write).
+        """
+        printer = dft.subsection("PRINT")
+        if printer is None:
+            return
+        enabled = next((section for section in printer.subsections("PLUS_U")
+                        if section_enabled(section)), None)
+        if enabled is None:
+            return
+        each = enabled.subsection("EACH")
+        value = each.get("QS_SCF") if each is not None else None
+        try:
+            every = int(float(str(value))) if value is not None else 0
+        except (TypeError, ValueError):
+            every = 0
+        if every > 0:
+            return
+        self._add("warning", "plus-u-print-each-zero",
+                  "&DFT/&PRINT/&PLUS_U 的 EACH QS_SCF 是 0（不写 EACH 时默认也是 0）："
+                  "这张占据表一次都不会打印",
+                  path="CP2K_INPUT/FORCE_EVAL/DFT/PRINT/PLUS_U/EACH",
+                  hint="写 `&EACH / QS_SCF 1`（每步；CP2K 自己的 regtest 写法）"
+                       "或 N≥1（只在迭代号是 N 的倍数时打）。ADD_LAST 对这个键无效："
+                       "dft_plus_u.F 在建 KS 矩阵时调用，早于 qs_scf.F 给 QS_SCF "
+                       "迭代打 last 标记")
 
     def _check_dft(self, dft: Section, subsys: Section | None,
                    elements: list[str], motion: Section | None,

@@ -158,7 +158,7 @@ def main() -> int:
         generate.w_plus_u_l.setValue(2)
         generate.w_plus_u_method.setCurrentIndex(0)
         generate.w_plus_u_print.setChecked(False)
-        generate.w_plus_u_print_every.setValue(0)
+        generate.w_plus_u_print_every.setValue(1)
         generate.w_print_level.setCurrentText("MEDIUM")
         generate.w_walltime.setValue(0)
         generate.w_scf.setCurrentIndex(0)
@@ -549,10 +549,14 @@ def main() -> int:
     generate.w_plus_u_print.setChecked(True)
     pump(400)
     print_text = gui_text()
-    check("&PLUS_U ON" in print_text and "ADD_LAST SYMBOLIC" in print_text
-          and "QS_SCF 0" in print_text,
-          "勾打印：&PLUS_U ON + EACH QS_SCF 0 + ADD_LAST SYMBOLIC"
-          "（默认只在 SCF 收敛那次打）")
+    plus_block = (print_text.split("&PLUS_U ON", 1)[-1]
+                  .split("&END PLUS_U", 1)[0])
+    check("&PLUS_U ON" in print_text and "QS_SCF 1" in plus_block
+          and not any(line.strip().startswith("ADD_LAST")
+                      for line in plus_block.splitlines()),
+          "勾打印：&PLUS_U ON + EACH QS_SCF 1（默认每步；不写 ADD_LAST）")
+    check(generate.w_plus_u_print_every.value() == 1,
+          "间隔默认是 1（每步），没有「只在收敛时」这个 0")
     check(generate.w_plus_u_print_every.isEnabled(),
           "勾了打印后间隔框可用")
     generate.w_plus_u_print_every.setValue(5)
@@ -590,7 +594,7 @@ def main() -> int:
     generate.w_plus_u_l.setValue(2)
     generate.w_plus_u_method.setCurrentIndex(0)
     generate.w_plus_u_print.setChecked(False)
-    generate.w_plus_u_print_every.setValue(0)
+    generate.w_plus_u_print_every.setValue(1)
     pump(300)
     generate.load_from_path(str(plus_inp))
     pump(500)

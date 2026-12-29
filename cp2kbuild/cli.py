@@ -355,10 +355,12 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--print-plus-u", action="store_true", default=False,
                         help="print the DFT+U occupation matrices (&DFT/&PRINT/"
                              "&PLUS_U; needs --plus-u); goes to the normal log")
-    parser.add_argument("--plus-u-print-every", type=int, default=0, metavar="N",
+    parser.add_argument("--plus-u-print-every", type=int, default=1, metavar="N",
                         help="&PRINT/&PLUS_U &EACH QS_SCF: print every N SCF "
-                             "iterations (0 = only the last, converged SCF "
-                             "iteration); only with --print-plus-u")
+                             "iterations (default 1 = every SCF iteration; N > 1 "
+                             "prints only when the iteration number is a multiple "
+                             "of N - ADD_LAST does not work for this key); only "
+                             "with --print-plus-u")
     parser.add_argument("--periodic", default=None,
                         choices=["XYZ", "XY", "XZ", "YZ", "X", "Y", "Z", "NONE"],
                         help="cell periodicity")
@@ -1607,7 +1609,7 @@ def spec_from_args(args) -> Spec:
                             getattr(args, "plus_u_l", 2)),
         plus_u_method=getattr(args, "plus_u_method", None),
         print_plus_u=getattr(args, "print_plus_u", False),
-        plus_u_print_every=getattr(args, "plus_u_print_every", 0),
+        plus_u_print_every=getattr(args, "plus_u_print_every", 1),
         periodic=args.periodic,
         vacuum=args.vacuum,
         cell=parse_cell(args.cell),

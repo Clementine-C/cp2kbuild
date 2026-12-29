@@ -466,13 +466,21 @@ class Spec:
     #: is filled and at least one of its elements is in the structure.
     #: CP2K registers that print key at print_level HIGH with EACH QS_SCF 0, so
     #: a bare section prints nothing at the tool's default MEDIUM; the writer
-    #: sends ``&PLUS_U ON`` plus an explicit EACH and ADD_LAST.  The table also
-    #: needs a **global** PRINT_LEVEL above LOW (``dft_plus_u.F``:
+    #: sends ``&PLUS_U ON`` plus an explicit EACH QS_SCF N (N >= 1).  ADD_LAST
+    #: cannot rescue EACH 0 here: dft_plus_u.F runs while the KS matrix is being
+    #: built, before ``qs_scf.F`` tags the QS_SCF iteration as the last one
+    #: (``cp_iterate(last=.TRUE.)`` after the loop exit), so the flag is still
+    #: false when plus_u asks - a real ENERGY run with EACH 0 + ADD_LAST SYMBOLIC
+    #: printed no table at all.  The table also needs a **global** PRINT_LEVEL
+    #: above LOW (``dft_plus_u.F``:
     #: ``should_output .AND. (print_level > low_print_level)``).
     print_plus_u: bool = False
-    #: ``&EACH QS_SCF`` of the ``&PLUS_U`` print key: every N SCF iterations;
-    #: 0 = only the last (converged) SCF iteration, via ADD_LAST SYMBOLIC.
-    plus_u_print_every: int = 0
+    #: ``&EACH QS_SCF`` of the ``&PLUS_U`` print key: every N SCF iterations.
+    #: 1 = every SCF iteration (CP2K's own tests/QS/regtest-plus_u write 1) and
+    #: the default here - the only value that reliably yields a table; N > 1
+    #: prints only when the iteration number is a multiple of N, so an early
+    #: convergence can print nothing.
+    plus_u_print_every: int = 1
     periodic: str | None = None
     vacuum: float | None = None
     cell: Cell | None = None
@@ -2488,16 +2496,27 @@ def pdos_print(spec: Spec, use_dos_parent: bool) -> Section:
 
 
 def plus_u_print(spec: Spec) -> Section:
-    """``&DFT/&PRINT/&PLUS_U``: the occupation matrices behind DFT+U.
+    """``&DFT/&PRINT/&PLUS_U``: the occupation numbers behind DFT+U.
 
     CP2K's print key is registered with ``print_level=high_print_level`` and
     ``EACH QS_SCF 0`` (``input_cp2k_print_dft.F``), so a bare ``&PLUS_U`` does
-    nothing at the tool's default MEDIUM print level, and even with the level
-    right, EACH 0 needs ADD_LAST to ever fire.  Hence all three: ``&PLUS_U ON``
-    (the section parameter forces it on at any print level), an explicit
-    ``&EACH QS_SCF N`` and ``ADD_LAST SYMBOLIC``.  FILENAME stays the default
-    ``__STD_OUT__``, i.e. the tables go to the normal log - the same place the
-    DFT+U energy line is printed from ``qs_scf_output.F``.
+    nothing at the tool's default MEDIUM print level; the writer therefore
+    sends ``&PLUS_U ON`` (the section parameter forces it on at any print
+    level) and an explicit ``&EACH QS_SCF N`` with N >= 1.
+
+    ``ADD_LAST`` is *not* written and would not help: ``plus_u()`` runs inside
+    the KS-matrix build while ``qs_scf.F`` sets the QS_SCF level's last-iteration
+    tag only after the SCF loop's final iteration (``cp_iterate(last=.TRUE.)``
+    below the exit check), so with ``EACH QS_SCF 0`` the "is this the last
+    iteration" test is still false at the moment the table would be printed -
+    a real ENERGY run with ``&PLUS_U ON`` + ``EACH QS_SCF 0`` + ``ADD_LAST
+    SYMBOLIC`` produced no table at all.  N = 1 (every SCF iteration, what
+    ``tests/QS/regtest-plus_u`` writes) is the reliable setting; N > 1 prints
+    only when the iteration number is a multiple of N.
+
+    FILENAME stays the default ``__STD_OUT__``, i.e. the tables go to the
+    normal log - the same place the DFT+U energy line is printed from
+    ``qs_scf_output.F``.
 
     One more gate lives in ``dft_plus_u.F``: the header/rows are printed only
     when ``print_level > low_print_level`` for the **global** print level, so a
@@ -2506,20 +2525,19 @@ def plus_u_print(spec: Spec) -> Section:
     MEDIUM is fine.  The full q matrix and its eigenvalues stay behind the
     hard-wired ``debug = .FALSE.`` in that file.
     """
-    every = max(0, int(spec.plus_u_print_every or 0))
+    every = max(1, int(spec.plus_u_print_every or 1))
     block = Section("PLUS_U", "ON", comment=(
         "DFT+U occupation table: per atom/shell the diagonal occupations "
         "(m = -l..l) and Trace of the corrected shell; the full q matrix is "
         "only printed with the hard-wired debug flag in dft_plus_u.F; "
         f"{MANUAL}CP2K_INPUT/FORCE_EVAL/DFT/PRINT/PLUS_U.html"))
     each = Section("EACH", comment=(
-        "QS_SCF counts SCF iterations inside one force evaluation (0 = nothing "
-        "during the iterations, only the ADD_LAST dump)" if not every else
-        "QS_SCF counts SCF iterations inside one force evaluation"))
+        "QS_SCF counts SCF iterations inside one force evaluation; N = 1 prints "
+        "every SCF iteration (CP2K's own regtests use 1); N > 1 prints only "
+        "when the iteration number is a multiple of N - ADD_LAST does not help "
+        "here (dft_plus_u.F runs before the last-iteration tag is set)"))
     each.set("QS_SCF", every)
     block.add(each)
-    block.set("ADD_LAST", "SYMBOLIC", comment=(
-        "print the last SCF iteration too - with QS_SCF 0 that is the only dump"))
     return block
 
 

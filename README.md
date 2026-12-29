@@ -512,8 +512,8 @@ electrons and removes magnetization/2 spin-beta electrons."
 | **DFT+U（Hubbard U）** | 每个元素 `&SUBSYS/&KIND <元素>/&DFT_PLUS_U`（`L` + `U_MINUS_J [eV]`） | 写法 `Fe=4.0`（`U_MINUS_J` 单位 **eV**，L 用下一格，默认 2 = d 轨道）或 `Ce=3:5.0`（单独指定这个元素的 L，3 = f）；逗号分隔多个元素。**留空 = 不做 DFT+U**，`&DFT_PLUS_U` 段一个都不写，默认输出不变 |
 | **DFT+U：L（角量子数）** | 每个 `&DFT_PLUS_U` 里的 `L` | 0 = s、1 = p、2 = d（过渡金属）、3 = f（稀土/锕系）；只对没写 L 的元素生效（写了 `Ce=3:5.0` 的用元素自己的）。CP2K 的 `L` 默认是 −1（等于没指定），所以工具总会写一个 |
 | **DFT+U：方法** | `&DFT PLUS_U_METHOD` | MULLIKEN（CP2K 默认）、LOWDIN（更贵更稳，**不能配 k 点**）、MULLIKEN_CHARGES；选「跟随 CP2K 默认」= 不写这个关键字 |
-| **打印 DFT+U 占据（&PRINT/&PLUS_U）** | `&DFT/&PRINT/&PLUS_U ON` + `&EACH QS_SCF N` + `ADD_LAST SYMBOLIC` | 看 DFT+U 修正了什么：日志里每个原子、每个壳层的**对角占据数**（按 m 分量）和 Trace（U 斜坡还有 U(eff)）。完整的 q 矩阵/本征值/本征向量只有源码里写死的 `debug` 开关能打，输入关键字开不了。只在填了 U 时可勾；输出进主日志（不是单独文件）；CP2K 的键默认 HIGH + EACH 0，裸写打不出来，工具把 ON/EACH/ADD_LAST 都写上 |
-| **DFT+U：每 N 个 SCF 迭代打印** | `&EACH QS_SCF N` | 0 = 只在 SCF 收敛那次迭代（`ADD_LAST SYMBOLIC`）；1 = 每步（CP2K `regtest-plus_u` 的写法，大体系会刷屏，常用 5–20）；数的是同一次力计算内部的 SCF 迭代，不是 MD/优化步 |
+| **打印 DFT+U 占据（&PRINT/&PLUS_U）** | `&DFT/&PRINT/&PLUS_U ON` + `&EACH QS_SCF N` | 看 DFT+U 修正了什么：日志里每个原子、每个壳层的**对角占据数**（按 m 分量）和 Trace（U 斜坡还有 U(eff)）。完整的 q 矩阵/本征值/本征向量只有源码里写死的 `debug` 开关能打，输入关键字开不了。只在填了 U 时可勾；输出进主日志（不是单独文件）；CP2K 的键默认 HIGH + EACH 0，裸写打不出来，工具把 ON 和 EACH（N≥1）都写上。**不写 `ADD_LAST`**：`dft_plus_u.F` 在 KS 矩阵阶段调用，早于 `qs_scf.F` 给 QS_SCF 迭代打 last 标记，所以 `EACH QS_SCF 0` + `ADD_LAST` 实测一次都不打 |
+| **DFT+U：每 N 个 SCF 迭代打印** | `&EACH QS_SCF N` | 默认 **1** = 每步 SCF 迭代都打（CP2K `regtest-plus_u` 的写法，唯一保证出表的设置）；N > 1 只在迭代号是 N 的倍数时打，SCF 收敛得早就可能一次都没有（没有“只在收敛时”这个选项，见上）；数的是同一次力计算内部的 SCF 迭代，不是 MD/优化步 |
 
 * **它是按元素开的**：CP2K 2026.2 的开关是 `&KIND ... &DFT_PLUS_U` 段本身（`qs_kind_types.F`
   先读段的 `_SECTION_PARAMETERS_` 再读 `L`/`U`；CP2K 自己的 `tests/QS/regtest-plus_u/*.inp`
@@ -536,7 +536,7 @@ electrons and removes magnetization/2 spin-beta electrons."
   `plus-u-print-without-dft-u`（info）；全局 `PRINT_LEVEL` 是 LOW/SILENT 又开了
   `&PRINT/&PLUS_U` → `plus-u-print-low-level`（warning，见下）。
 * **看 DFT+U 到底修正了什么**：勾「**打印 DFT+U 占据（&PRINT/&PLUS_U）**」——
-  工具写 `&DFT/&PRINT/&PLUS_U ON` + `&EACH QS_SCF N` + `ADD_LAST SYMBOLIC`
+  工具写 `&DFT/&PRINT/&PLUS_U ON` + `&EACH QS_SCF N`（N 默认 1）
   （CP2K 这个打印键注册在 `PRINT_LEVEL HIGH`、`EACH QS_SCF 0`，裸写 `&PLUS_U` 在默认
   MEDIUM 下什么都不打，所以必须带 `ON` 和 EACH）。日志里会出现
   `DFT+U occupations ... for the atoms of atomic kind` 的表：每个原子、每个壳层的
@@ -548,9 +548,15 @@ electrons and removes magnetization/2 spin-beta electrons."
   `PRINT_LEVEL > LOW`**（`print_level > low_print_level` 条件）：设成 LOW/SILENT 时
   即使打印键 ON 也不打表（只有 U(eff) 那几行不受限制）——校验器给
   `plus-u-print-low-level`；工具默认是 MEDIUM，没问题。旁边的「**DFT+U：每 N 个 SCF
-  迭代打印**」= `&EACH QS_SCF N`：**0 = 只在 SCF 收敛的那次迭代**（`ADD_LAST
-  SYMBOLIC`），1 = 每步打（CP2K 自己的 `regtest-plus_u` 写法，大体系会刷屏，常用
-  5–20）。它数的是**同一次力计算内部的 SCF 迭代**，不是 MD/优化步。输出进**主日志**
+  迭代打印**」= `&EACH QS_SCF N`：**默认 1 = 每步 SCF 迭代都打**（CP2K 自己的
+  `regtest-plus_u` 写法，唯一保证出表的设置）；N > 1 只在迭代号是 N 的倍数时打，
+  SCF 收敛得早就可能一次都没有。**没有“只在收敛时”选项**：`ADD_LAST` 对这个键
+  不起作用——`dft_plus_u.F` 在「建 KS 矩阵」时调用，而 `qs_scf.F` 要到 SCF 循环
+  **退出之后**才 `cp_iterate(last=.TRUE.)` 打 last 标记（`qs_scf.F` 第 618 行，
+  在退出判断之后），所以 `EACH QS_SCF 0` + `ADD_LAST SYMBOLIC` 实测**一次都不打**
+  （用户用这版生成的 Energy2 输入就是：`PRINT_LEVEL MEDIUM`、`&PLUS_U ON`、
+  `EACH QS_SCF 0`、`ADD_LAST SYMBOLIC`，cp2k.out 里完全没有 occupations 表）。
+  它数的是**同一次力计算内部的 SCF 迭代**，不是 MD/优化步。输出进**主日志**
   （`FILENAME` 默认 `__STD_OUT__`，即 cp2k 的 `.out`），不是单独文件。DFT+U 能量
   （`DFT+U energy:`）本来就会在 SCF 末打印，不需要这个键。命令行：`--print-plus-u`、
   `--plus-u-print-every N`；没填 U 时勾选框/间隔都是灰的（没有 `&DFT_PLUS_U` 段，

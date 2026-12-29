@@ -3965,9 +3965,8 @@ class GenerateTab(QWidget):
             self.w_plus_u_method.addItem(label, value)
         self.w_plus_u_print = QCheckBox("打印 DFT+U 占据（&PRINT/&PLUS_U）")
         self.w_plus_u_print_every = QSpinBox()
-        self.w_plus_u_print_every.setRange(0, 9999)
-        self.w_plus_u_print_every.setValue(0)
-        self.w_plus_u_print_every.setSpecialValueText("只在收敛时")
+        self.w_plus_u_print_every.setRange(1, 9999)
+        self.w_plus_u_print_every.setValue(1)
         self.w_plus_u_print_every.setSuffix(" 次")
         self.plus_u_hint = hint_label()
 
@@ -6058,7 +6057,7 @@ class GenerateTab(QWidget):
         self.w_plus_u_l.setValue(2)
         self.w_plus_u_method.setCurrentIndex(0)
         self.w_plus_u_print.setChecked(False)
-        self.w_plus_u_print_every.setValue(0)
+        self.w_plus_u_print_every.setValue(1)
 
         # ---- output ----
         self.w_project.clear()

@@ -1991,6 +1991,10 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
     # ---- &DFT/&PRINT/&PLUS_U：DFT+U 的占据矩阵打印 ------------------------ #
     print_text = render_document(
         build(Spec(task="energy", structure=silicon, plus_u={"Si": (2, 4.0)},
+                   print_plus_u=True), index).sections,
+        title="t", notes=[])
+    print_zero = render_document(
+        build(Spec(task="energy", structure=silicon, plus_u={"Si": (2, 4.0)},
                    print_plus_u=True, plus_u_print_every=0), index).sections,
         title="t", notes=[])
     print_every = render_document(
@@ -2003,16 +2007,20 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
     print_off = render_document(
         build(Spec(task="energy", structure=silicon,
                    plus_u={"Si": (2, 4.0)}), index).sections, title="t", notes=[])
-    if ("&PLUS_U ON" in print_text and "ADD_LAST SYMBOLIC" in print_text
-            and "QS_SCF 0" in print_text
+    plus_block = (print_text.split("&PLUS_U ON", 1)[-1]
+                  .split("&END PLUS_U", 1)[0])
+    if ("&PLUS_U ON" in print_text and "QS_SCF 1" in plus_block
+            and not any(line.strip().startswith("ADD_LAST")
+                        for line in plus_block.splitlines())
+            and "QS_SCF 1" in print_zero
             and "QS_SCF 5" in print_every
             and "&PLUS_U ON" not in print_no_u
             and "&PLUS_U ON" not in print_off):
-        print("  ok   &DFT/&PRINT/&PLUS_U：勾了写 &PLUS_U ON + EACH QS_SCF N + "
-              "ADD_LAST SYMBOLIC；没填 U / 没勾时不写")
+        print("  ok   &DFT/&PRINT/&PLUS_U：勾了写 &PLUS_U ON + EACH QS_SCF N"
+              "（默认 1 = 每步；0 也按 1 写，不写 ADD_LAST）；没填 U / 没勾时不写")
     else:
         failures += 1
-        print("  FAIL PLUS_U 打印键没写对（ON / EACH / ADD_LAST / 默认不写）")
+        print("  FAIL PLUS_U 打印键没写对（ON / EACH / 默认值 / 默认不写）")
     print_body = (
         "&FORCE_EVAL\n METHOD QUICKSTEP\n &DFT\n  BASIS_SET_FILE_NAME x\n"
         "  POTENTIAL_FILE_NAME y\n  &PRINT\n   &PLUS_U ON\n    &EACH\n"
@@ -2025,6 +2033,18 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
     else:
         failures += 1
         print("  FAIL 只有 PLUS_U 打印键没有 DFT+U 时没提示")
+    if _plus_levels(print_body.replace("QS_SCF 1", "QS_SCF 0"),
+                    "plus-u-print-each-zero") == ["warning"]:
+        print("  ok   &PRINT/&PLUS_U 的 EACH QS_SCF 0 → warning"
+              "（ADD_LAST 对这个键没用）")
+    else:
+        failures += 1
+        print("  FAIL EACH QS_SCF 0 时没提示 PLUS_U 表不会打")
+    if not _plus_levels(print_body, "plus-u-print-each-zero"):
+        print("  ok   EACH QS_SCF 1 时不报这个 warning")
+    else:
+        failures += 1
+        print("  FAIL EACH QS_SCF 1 时误报")
     dftu_body = print_body.replace(
         "   &KIND Si\n    BASIS_SET DZVP\n    POTENTIAL GTH-PBE\n   &END KIND\n",
         "   &KIND Si\n    BASIS_SET DZVP\n    POTENTIAL GTH-PBE\n"
