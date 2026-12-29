@@ -863,6 +863,8 @@ PREVIEW_PATH_FALLBACKS = {
     "motion_forces_unit": "MOTION/PRINT/FORCES/UNIT",
     "print_mulliken": "FORCE_EVAL/DFT/PRINT/MULLIKEN",
     "print_dipole": "FORCE_EVAL/DFT/PRINT/DIPOLE",
+    "print_plus_u": "FORCE_EVAL/DFT/PRINT/PLUS_U",
+    "plus_u_print_every": "FORCE_EVAL/DFT/PRINT/PLUS_U/EACH/QS_SCF",
     "mm_ff_file": "FORCE_EVAL/MM/FORCEFIELD",
     "mm_lj": "FORCE_EVAL/MM/FORCEFIELD/NONBONDED",
     "mm_element_lj": "FORCE_EVAL/MM/FORCEFIELD/NONBONDED",
@@ -2293,6 +2295,8 @@ class GenerateTab(QWidget):
             "plus_u": self.w_plus_u,
             "plus_u_l": self.w_plus_u_l,
             "plus_u_method": self.w_plus_u_method,
+            "print_plus_u": self.w_plus_u_print,
+            "plus_u_print_every": self.w_plus_u_print_every,
             # Molden
             "print_molden": self.w_molden,
             "molden_file": self.w_molden_file,
@@ -3959,6 +3963,12 @@ class GenerateTab(QWidget):
         self.w_plus_u_method = QComboBox()
         for label, value in PLUS_U_METHOD_CHOICES:
             self.w_plus_u_method.addItem(label, value)
+        self.w_plus_u_print = QCheckBox("打印 DFT+U 占据（&PRINT/&PLUS_U）")
+        self.w_plus_u_print_every = QSpinBox()
+        self.w_plus_u_print_every.setRange(0, 9999)
+        self.w_plus_u_print_every.setValue(0)
+        self.w_plus_u_print_every.setSpecialValueText("只在收敛时")
+        self.w_plus_u_print_every.setSuffix(" 次")
         self.plus_u_hint = hint_label()
 
         cutoff_row = QHBoxLayout()
@@ -4087,6 +4097,9 @@ class GenerateTab(QWidget):
         form_row(form, "plus_u", "DFT+U（Hubbard U）", self.w_plus_u)
         form_row(form, "plus_u_l", "DFT+U：L（角量子数）", self.w_plus_u_l)
         form_row(form, "plus_u_method", "DFT+U：方法", self.w_plus_u_method)
+        check_row(form, "print_plus_u", self.w_plus_u_print)
+        form_row(form, "plus_u_print_every", "DFT+U：每 N 个 SCF 迭代打印",
+                 self.w_plus_u_print_every)
         form.addRow(self.plus_u_hint)
         form_row(form, "cutoff", "平面波截断", cutoff_holder)
         form_row(form, "rel_cutoff", "REL_CUTOFF", self.w_rel_cutoff)
@@ -6044,6 +6057,8 @@ class GenerateTab(QWidget):
         self.w_plus_u.clear()
         self.w_plus_u_l.setValue(2)
         self.w_plus_u_method.setCurrentIndex(0)
+        self.w_plus_u_print.setChecked(False)
+        self.w_plus_u_print_every.setValue(0)
 
         # ---- output ----
         self.w_project.clear()
@@ -6329,6 +6344,8 @@ class GenerateTab(QWidget):
             magnetization=parse_magnetizations(self.w_magnetization.text()),
             plus_u=parse_plus_u(self.w_plus_u.text(), self.w_plus_u_l.value()),
             plus_u_method=self.w_plus_u_method.currentData(),
+            print_plus_u=self.w_plus_u_print.isChecked(),
+            plus_u_print_every=self.w_plus_u_print_every.value(),
             periodic=self.w_periodic.currentData(),
             vacuum=self.w_vacuum.value() or None,
             cell=cell,

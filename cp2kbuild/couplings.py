@@ -170,7 +170,7 @@ DFT_ONLY_FIELDS = (
     # (the charges come from the force field, not from the input)
     "charge", "multiplicity", "uks", "magnetization",
     # DFT+U lives in &KIND/&DFT_PLUS_U and &DFT/PLUS_U_METHOD - no &DFT, no U
-    "plus_u", "plus_u_method",
+    "plus_u", "plus_u_method", "print_plus_u",
     # the Molden file *is* the orbitals: nothing to write without a wave function
     "print_molden", "molden_file", "molden_nlumo", "molden_unit",
     "molden_gto_kind", "molden_write_pseudo", "molden_write_cell",
@@ -603,6 +603,23 @@ RULES += (
         "（CP2K 的开关是 &DFT_PLUS_U 段；默认投影方法本来就是 MULLIKEN）",
         "FORCE_EVAL/DFT/PLUS_U_METHOD",
         flags=("--plus-u-method",),
+    ),
+    #: The &PLUS_U print key prints the DFT+U occupation matrices of the
+    #: &DFT_PLUS_U sections (``dft_plus_u.F``); no sections, nothing to print.
+    Rule(
+        "print_plus_u",
+        lambda spec, structure: bool(spec.plus_u),
+        "还没填 U：没有 &KIND/&DFT_PLUS_U 段，&DFT/&PRINT/&PLUS_U 没有可打印的"
+        "东西（工具也不写这个打印段）",
+        "FORCE_EVAL/DFT/PRINT/PLUS_U",
+        flags=("--print-plus-u",),
+    ),
+    Rule(
+        "plus_u_print_every",
+        lambda spec, structure: bool(spec.plus_u) and spec.print_plus_u,
+        "没勾「打印 DFT+U 占据」：&DFT/&PRINT/&PLUS_U 整段不会写，这个间隔用不上",
+        "FORCE_EVAL/DFT/PRINT/PLUS_U/EACH/QS_SCF",
+        flags=("--plus-u-print-every",),
     ),
     # ---------------- metadynamics ----------------
     #: The whole ``&COLVAR``/``&METADYN`` pair belongs to an MD run: the bias is

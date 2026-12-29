@@ -157,6 +157,8 @@ def main() -> int:
         generate.w_plus_u.clear()
         generate.w_plus_u_l.setValue(2)
         generate.w_plus_u_method.setCurrentIndex(0)
+        generate.w_plus_u_print.setChecked(False)
+        generate.w_plus_u_print_every.setValue(0)
         generate.w_print_level.setCurrentText("MEDIUM")
         generate.w_walltime.setValue(0)
         generate.w_scf.setCurrentIndex(0)
@@ -538,6 +540,35 @@ def main() -> int:
     compare("DFT+U LOWDIN + 显式 L",
             ["new", "--task", "energy", "--structure", SILICON,
              "--plus-u", "Si=2:4.0", "--plus-u-method", "LOWDIN", "--stdout"])
+    # ---- &DFT/&PRINT/&PLUS_U：DFT+U 占据矩阵的打印 ------------------------ #
+    check(generate.w_plus_u_print.isVisibleTo(generate)
+          and generate.w_plus_u_print.isEnabled(),
+          "有「打印 DFT+U 占据（&PRINT/&PLUS_U）」复选框")
+    check(not generate.w_plus_u_print_every.isEnabled(),
+          "没勾打印时「每 N 个 SCF 迭代」变灰")
+    generate.w_plus_u_print.setChecked(True)
+    pump(400)
+    print_text = gui_text()
+    check("&PLUS_U ON" in print_text and "ADD_LAST SYMBOLIC" in print_text
+          and "QS_SCF 0" in print_text,
+          "勾打印：&PLUS_U ON + EACH QS_SCF 0 + ADD_LAST SYMBOLIC"
+          "（默认只在 SCF 收敛那次打）")
+    check(generate.w_plus_u_print_every.isEnabled(),
+          "勾了打印后间隔框可用")
+    generate.w_plus_u_print_every.setValue(5)
+    pump(400)
+    check("QS_SCF 5" in gui_text(), "间隔 5 写进 EACH QS_SCF 5")
+    compare("DFT+U 打印 + 间隔 5",
+            ["new", "--task", "energy", "--structure", SILICON,
+             "--plus-u", "Si=2:4.0", "--plus-u-method", "LOWDIN",
+             "--print-plus-u", "--plus-u-print-every", "5", "--stdout"])
+    generate.w_plus_u_print.setChecked(False)
+    pump(400)
+    check("&PLUS_U ON" not in gui_text(),
+          "取消勾选后 &PRINT/&PLUS_U 整段消失")
+    generate.w_plus_u_print.setChecked(True)
+    generate.w_plus_u_print_every.setValue(5)
+    pump(400)
     # 结构里没有的元素：不写进输入，提示里要点名
     generate.w_plus_u.setText("Cu=4.0")
     pump(400)
@@ -558,6 +589,8 @@ def main() -> int:
     generate.w_plus_u.clear()
     generate.w_plus_u_l.setValue(2)
     generate.w_plus_u_method.setCurrentIndex(0)
+    generate.w_plus_u_print.setChecked(False)
+    generate.w_plus_u_print_every.setValue(0)
     pump(300)
     generate.load_from_path(str(plus_inp))
     pump(500)
@@ -569,6 +602,11 @@ def main() -> int:
           f"「读参数」能读回 &DFT_PLUS_U 与 PLUS_U_METHOD："
           f"{generate.w_plus_u.text()!r} / "
           f"{generate.w_plus_u_method.currentData()!r}")
+    check(generate.w_plus_u_print.isChecked()
+          and generate.w_plus_u_print_every.value() == 5,
+          f"「读参数」也能读回 &PRINT/&PLUS_U 与 EACH QS_SCF："
+          f"{generate.w_plus_u_print.isChecked()} / "
+          f"{generate.w_plus_u_print_every.value()}")
 
     reset_gui()
     # 4. MD

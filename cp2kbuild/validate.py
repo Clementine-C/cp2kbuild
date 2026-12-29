@@ -1701,6 +1701,18 @@ class Validator:
                           hint="开关是每个 &KIND 里的 &DFT_PLUS_U 段"
                                "（界面「DFT+U（Hubbard U）」填 元素=U）；"
                                "只写 PLUS_U_METHOD 只是选了投影方法")
+            printer = dft.subsection("PRINT")
+            prints_plus_u = printer is not None and any(
+                section_enabled(section)
+                for section in printer.subsections("PLUS_U"))
+            if prints_plus_u:
+                self._add("info", "plus-u-print-without-dft-u",
+                          "写了 &DFT/&PRINT/&PLUS_U 但没有任何 &KIND/&DFT_PLUS_U 段："
+                          "DFT+U 没打开，这个键没有东西可打印",
+                          path="CP2K_INPUT/FORCE_EVAL/DFT/PRINT",
+                          hint="&PLUS_U 打印的是 &DFT_PLUS_U 段的占据矩阵；"
+                               "先在 &KIND 里加 &DFT_PLUS_U（界面「DFT+U（Hubbard U）」"
+                               "填 元素=U）")
             return
         method = str(dft.get("PLUS_U_METHOD") or "MULLIKEN").upper()
         kpoints = next((section for section in dft.subsections("KPOINTS")

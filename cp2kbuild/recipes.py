@@ -457,6 +457,16 @@ class Spec:
     #: ``&DFT PLUS_U_METHOD``: MULLIKEN / LOWDIN / MULLIKEN_CHARGES.  None = not
     #: written (CP2K's default is MULLIKEN).
     plus_u_method: str | None = None
+    #: ``&DFT/&PRINT/&PLUS_U``: the DFT+U **occupation matrices** (q), their
+    #: eigenvalues/eigenvectors, and the ramping U(eff) - what U really does to
+    #: the shells (``dft_plus_u.F``).  Only written when ``plus_u`` is filled.
+    #: CP2K registers that print key at print_level HIGH with EACH QS_SCF 0, so
+    #: a bare section prints nothing at the tool's default MEDIUM; the writer
+    #: sends ``&PLUS_U ON`` plus an explicit EACH and ADD_LAST.
+    print_plus_u: bool = False
+    #: ``&EACH QS_SCF`` of the ``&PLUS_U`` print key: every N SCF iterations;
+    #: 0 = only the last (converged) SCF iteration, via ADD_LAST SYMBOLIC.
+    plus_u_print_every: int = 0
     periodic: str | None = None
     vacuum: float | None = None
     cell: Cell | None = None
@@ -2172,6 +2182,8 @@ def force_eval_section(spec: Spec, setup: Setup, structure: Structure | None,
     # printed at MEDIUM level.  It was wrongly restricted to isolated systems.
     if spec.print_mulliken:
         dft_print.add(Section("MULLIKEN", "ON"))
+    if spec.print_plus_u and any(element in spec.plus_u for element in elements):
+        dft_print.add(plus_u_print(spec))
     if spec.print_dipole and not (structure and structure.is_periodic()):
         dft_print.add(Section("MOMENTS", "ON", comment=(
             "electric dipole moment; meaningless for a fully periodic system, so it "
@@ -2466,6 +2478,34 @@ def pdos_print(spec: Spec, use_dos_parent: bool) -> Section:
         ldos = Section("LDOS")
         ldos.set("LIST", [int(v) for v in selection])
         block.add(ldos)
+    return block
+
+
+def plus_u_print(spec: Spec) -> Section:
+    """``&DFT/&PRINT/&PLUS_U``: the occupation matrices behind DFT+U.
+
+    CP2K's print key is registered with ``print_level=high_print_level`` and
+    ``EACH QS_SCF 0`` (``input_cp2k_print_dft.F``), so a bare ``&PLUS_U`` does
+    nothing at the tool's default MEDIUM print level, and even with the level
+    right, EACH 0 needs ADD_LAST to ever fire.  Hence all three: ``&PLUS_U ON``
+    (the section parameter forces it on at any print level), an explicit
+    ``&EACH QS_SCF N`` and ``ADD_LAST SYMBOLIC``.  FILENAME stays the default
+    ``__STD_OUT__``, i.e. the tables go to the normal log - the same place the
+    DFT+U energy line is printed from ``qs_scf_output.F``.
+    """
+    every = max(0, int(spec.plus_u_print_every or 0))
+    block = Section("PLUS_U", "ON", comment=(
+        "DFT+U occupation matrices q (and their eigenvalues/eigenvectors) for "
+        "every kind/atom with a &DFT_PLUS_U section; printed into the log as "
+        f"\"DFT+U occupations ...\"; {MANUAL}CP2K_INPUT/FORCE_EVAL/DFT/PRINT/PLUS_U.html"))
+    each = Section("EACH", comment=(
+        "QS_SCF counts SCF iterations inside one force evaluation (0 = nothing "
+        "during the iterations, only the ADD_LAST dump)" if not every else
+        "QS_SCF counts SCF iterations inside one force evaluation"))
+    each.set("QS_SCF", every)
+    block.add(each)
+    block.set("ADD_LAST", "SYMBOLIC", comment=(
+        "print the last SCF iteration too - with QS_SCF 0 that is the only dump"))
     return block
 
 

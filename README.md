@@ -339,7 +339,7 @@ GUI 上是「2. 任务与参数」里的「写分子轨道（&MO_MOLDEN）」，
 CP2K 里大部分参数在别处是**静默无效**的：`ADDED_MOS` 在 OT 路线下不被读、`&MIXING` 不写进 OT 的输入、
 `TIMECON` 没有恒温器就没处放、`INTENSITIES` 对周期体系不支持、`&EXT_RESTART` 对单点毫无作用……
 "我明明设了它却没生效"几乎都出在这里。所以工具把**条件集中成一张表**（`cp2kbuild/couplings.py` 的 `RULES`，
-共 182 条，每条都附手册页面或 CP2K 源码文件作为依据，渲染版见 `packaging/couplings.md`），三处共用：
+共 185 条，每条都附手册页面或 CP2K 源码文件作为依据，渲染版见 `packaging/couplings.md`），三处共用：
 
 - **界面**：用不上的控件**灰掉**，并在该行的「?」里写清**当前**为什么用不上 + 依据；
   换任务 / 换 SCF 路线 / 换周期性 / 换系综时实时重算（不是一次性判断）。
@@ -505,13 +505,15 @@ electrons and removes magnetization/2 spin-beta electrons."
 
 ### DFT+U（Hubbard U）
 
-界面上在「3. 泛函与精度」的「色散校正」下面是三格（都在 Quickstep 路线下；力场路线整组隐藏）：
+界面上在「3. 泛函与精度」的「色散校正」下面是五格（都在 Quickstep 路线下；力场路线整组隐藏）：
 
 | 控件 | 写进输入 | 说明 |
 |---|---|---|
 | **DFT+U（Hubbard U）** | 每个元素 `&SUBSYS/&KIND <元素>/&DFT_PLUS_U`（`L` + `U_MINUS_J [eV]`） | 写法 `Fe=4.0`（`U_MINUS_J` 单位 **eV**，L 用下一格，默认 2 = d 轨道）或 `Ce=3:5.0`（单独指定这个元素的 L，3 = f）；逗号分隔多个元素。**留空 = 不做 DFT+U**，`&DFT_PLUS_U` 段一个都不写，默认输出不变 |
 | **DFT+U：L（角量子数）** | 每个 `&DFT_PLUS_U` 里的 `L` | 0 = s、1 = p、2 = d（过渡金属）、3 = f（稀土/锕系）；只对没写 L 的元素生效（写了 `Ce=3:5.0` 的用元素自己的）。CP2K 的 `L` 默认是 −1（等于没指定），所以工具总会写一个 |
 | **DFT+U：方法** | `&DFT PLUS_U_METHOD` | MULLIKEN（CP2K 默认）、LOWDIN（更贵更稳，**不能配 k 点**）、MULLIKEN_CHARGES；选「跟随 CP2K 默认」= 不写这个关键字 |
+| **打印 DFT+U 占据（&PRINT/&PLUS_U）** | `&DFT/&PRINT/&PLUS_U ON` + `&EACH QS_SCF N` + `ADD_LAST SYMBOLIC` | 看 DFT+U 修正了什么：日志里每个原子的 q 矩阵、本征值/本征向量（U 斜坡还有 U(eff)）。只在填了 U 时可勾；输出进主日志（不是单独文件）；CP2K 的键默认 HIGH + EACH 0，裸写打不出来，工具把 ON/EACH/ADD_LAST 都写上 |
+| **DFT+U：每 N 个 SCF 迭代打印** | `&EACH QS_SCF N` | 0 = 只在 SCF 收敛那次迭代（`ADD_LAST SYMBOLIC`）；1 = 每步（CP2K `regtest-plus_u` 的写法，大体系会刷屏，常用 5–20）；数的是同一次力计算内部的 SCF 迭代，不是 MD/优化步 |
 
 * **它是按元素开的**：CP2K 2026.2 的开关是 `&KIND ... &DFT_PLUS_U` 段本身（`qs_kind_types.F`
   先读段的 `_SECTION_PARAMETERS_` 再读 `L`/`U`；CP2K 自己的 `tests/QS/regtest-plus_u/*.inp`
@@ -530,7 +532,21 @@ electrons and removes magnetization/2 spin-beta electrons."
   （CP2K 直接中止：`Lowdin option with k-points NYA in DFT+U`）；默认 MULLIKEN 配 k 点没问题。
 * **校验器**：`&DFT_PLUS_U` 没写 `L` → `plus-u-without-l`（warning）；`U_MINUS_J` ≤ 0 →
   `plus-u-zero`（warning，修正项是 0）；只写 `PLUS_U_METHOD` 没有任何 `&DFT_PLUS_U` →
-  `plus-u-method-without-sections`（info）。
+  `plus-u-method-without-sections`（info）；只写 `&PRINT/&PLUS_U` 没有 `&DFT_PLUS_U` →
+  `plus-u-print-without-dft-u`（info）。
+* **看 DFT+U 到底修正了什么**：勾「**打印 DFT+U 占据（&PRINT/&PLUS_U）**」——
+  工具写 `&DFT/&PRINT/&PLUS_U ON` + `&EACH QS_SCF N` + `ADD_LAST SYMBOLIC`
+  （CP2K 这个打印键注册在 `PRINT_LEVEL HIGH`、`EACH QS_SCF 0`，裸写 `&PLUS_U` 在默认
+  MEDIUM 下什么都不打，所以必须带 `ON` 和 EACH）。日志里会出现
+  `DFT+U occupations ... for the atoms of atomic kind` 的表：每个原子的 q 矩阵、
+  本征值/本征向量，U 斜坡时还有 `U(eff) = ... eV`。旁边的「**DFT+U：每 N 个 SCF
+  迭代打印**」= `&EACH QS_SCF N`：**0 = 只在 SCF 收敛的那次迭代**（`ADD_LAST
+  SYMBOLIC`），1 = 每步打（CP2K 自己的 `regtest-plus_u` 写法，大体系会刷屏，常用
+  5–20）。它数的是**同一次力计算内部的 SCF 迭代**，不是 MD/优化步。输出进**主日志**
+  （`FILENAME` 默认 `__STD_OUT__`，即 cp2k 的 `.out`），不是单独文件。DFT+U 能量
+  （`DFT+U energy:`）本来就会在 SCF 末打印，不需要这个键。命令行：`--print-plus-u`、
+  `--plus-u-print-every N`；没填 U 时勾选框/间隔都是灰的（没有 `&DFT_PLUS_U` 段，
+  `&PLUS_U` 没东西可打），「读参数」也能读回。
 * **命令行**：`--plus-u "Fe=4.0, Ce=3:5.0"`、`--plus-u-l 2`（只给没写 L 的元素当默认）、
   `--plus-u-method LOWDIN`。**「读参数」**能读回 `&DFT_PLUS_U`（`L`、`U_MINUS_J`；不带单位
   注解时按 CP2K 默认的 Hartree 换算成 eV）和 `PLUS_U_METHOD`；预览定位会跳到对应的
@@ -1089,10 +1105,10 @@ cp2kbuild-gui-2026.2.exe                :: 打包后的 exe，双击即可
 
 **「保存」/「复制」/「恢复默认」固定在左栏底部**（另一个真实反馈："这三个按钮能固定住吗"）。它们以前在滚动区**里面**、排在整张表单的最后，参数一多、窗口一矮就得先滚到底才能点；现在它们是滚动区外面的动作栏，表单怎么滚都不动。同一轮还修了"左栏有时候显示不完全"：面板需要 **710 px**，而默认栏位 700 px 减去竖滚动条只剩 **686 px**，于是横向滚动条一直在、每行右端被藏住。现在初始宽度是**算出来的**（`form_host.minimumSizeHint()` + 滚动条 + 余量，见 `GenerateTab._needed_form_width`），并把几处"一行塞太多控件"的地方改窄了：`&EACH`/`ADD_LAST` 那两行（九个控件要 650 px）改成**每行两段**、表格不再按列宽和向父面板要宽度（表格要 720 px 的列宽是自己横向滚动的事，`ExcelTable.minimumSizeHint` 覆写成 260）、按钮排成两行、几个长标签搬进「?」。自测里现在钉住了这件事：四种状态下都要求"视口 ≥ 内容最小宽度且没有横向滚动条"，并断言动作栏不在滚动区里、滚到顶或底位置不变。
 
-**每个参数旁边都有一个「?」**（共 245 个），鼠标悬浮显示这个参数该选什么、典型值是多少、最常见的坑是什么。
+**每个参数旁边都有一个「?」**（共 247 个），鼠标悬浮显示这个参数该选什么、典型值是多少、最常见的坑是什么。
 提示**只挂在「?」上**：悬浮输入框、下拉框、按钮本身不会弹出任何东西——否则那一条长提示会正好盖住你要填的那几个框。例如 CUTOFF 会告诉你"这是最需要自己收敛的参数，SZV≈350、DZVP≈400、TZVP≈600"，色散会告诉你"分子晶体/吸附/层状材料必须加，不加会算成几乎没有结合"。
 
-其中 156 个「?」**可以直接点击**打开对应的手册页（`&FORCE_EVAL/DFT/MGRID/CUTOFF` 之类），因为帮助里写的手册位置是拿内置手册数据库核对过的——写错会 404，所以自测里有一条专门检查这个。
+其中 158 个「?」**可以直接点击**打开对应的手册页（`&FORCE_EVAL/DFT/MGRID/CUTOFF` 之类），因为帮助里写的手册位置是拿内置手册数据库核对过的——写错会 404，所以自测里有一条专门检查这个。
 
 **外观（2026-11 一轮整理）**：`gui.py` 里那张样式表统一定义了控件的观感——
 输入框/下拉框圆角 + 聚焦时蓝色描边（灰掉时浅底浅字，一眼能看出"现在用不上"），
@@ -2183,7 +2199,7 @@ legacy/           已归档的旧实现（旧的 scan/converge 与它的假扫�
 | 「提示」级别的措辞 | 三个同族提示（`keyword-alias` / `keyword-underscore-dash` / `legacy-keyword`）改成**中文 + 明确说"不用改"**，并在「建议」里给出下一步（手册里的关键字名、`cp2kbuild keyword <名字>`）。起因是用户反馈：工具自己生成的 `&TOPOLOGY` 写的是 `CONNECTIVITY`（CP2K 回归测试里 842 次 vs `CONN_FILE_FORMAT` 33 次，短写法才是常见写法），于是每次校验自己的输出都会冒出两行英文提示，看着像出了问题 | 全部通过 |
 | 行尾策略 | `new`/`scan`/`*_run.sh`/`*_analyse.sh`/`.ssv`/GUI 保存的文件一律 LF（shell 脚本在 Linux 上必须 LF，CRLF 的 shebang 会直接 `not found`） | 全部 LF |
 | 截断能脚本（真跑） | 用真 `sh`：过 `sh -n`；`cutoff_inputs.sh` 生成每个参数点目录且值换对；假 `mpirun`/`cp2k` 桩跑 `cutoff_run.sh`；`cutoff_analyse.sh` 写出能量随 CUTOFF 变化的 `cutoff_data.ssv`（含每档网格点数、表头保持教程格式）；第 2 步填好 CUTOFF 后一路跑通、没填时拒绝运行；**并逐个目录解析生成的输入，断言第 2 步扫的是 REL_CUTOFF、CUTOFF 保持固定、且没有活着的 `&EXT_RESTART`**（前一条以前没查，漏掉了两行 `sed` 写反的 bug） | 全部通过 |
-| 界面帮助 | 245 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
+| 界面帮助 | 247 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
 | SCF 路线的联动界面 | OT/对角化两块按实际路线显示或隐藏；`ADDED_MOS`、`&MIXING`、`ENERGY_GAP`、`SAFE_DIIS`、`STEPSIZE` 的灰显条件逐条断言（换预条件子/最小化器/线搜索就跟着变）；下拉框里的取值逐个对照手册枚举，多一个就报错 | 全部通过 |
 | Poisson × 周期性 | 11 组「求解器 × 周期性」的判定（`PERIODIC`/`MT`/`MULTIPOLE`/`ANALYTIC`/`WAVELET` 各自的适用范围，依据手册里每个取值的说明）；界面下拉框在每种周期性下都只提供允许的求解器（4 种周期性逐个断言）；不写求解器时不管（CP2K 默认 PERIODIC，官方语料里 238 个输入就这么写） | 全部通过 |
 | 中文对照层 | 112 条中文说明指向的手册位置全部真实存在；6 组中文查询都能命中预期关键字；术语能从英文原文中抽出 | 全部通过 |

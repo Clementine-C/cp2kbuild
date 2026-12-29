@@ -352,6 +352,13 @@ def add_common(parser: argparse.ArgumentParser) -> None:
                         help="&DFT PLUS_U_METHOD: MULLIKEN (CP2K default; only "
                              "written when selected), LOWDIN or MULLIKEN_CHARGES. "
                              "LOWDIN cannot be used with k-points (CP2K aborts)")
+    parser.add_argument("--print-plus-u", action="store_true", default=False,
+                        help="print the DFT+U occupation matrices (&DFT/&PRINT/"
+                             "&PLUS_U; needs --plus-u); goes to the normal log")
+    parser.add_argument("--plus-u-print-every", type=int, default=0, metavar="N",
+                        help="&PRINT/&PLUS_U &EACH QS_SCF: print every N SCF "
+                             "iterations (0 = only the last, converged SCF "
+                             "iteration); only with --print-plus-u")
     parser.add_argument("--periodic", default=None,
                         choices=["XYZ", "XY", "XZ", "YZ", "X", "Y", "Z", "NONE"],
                         help="cell periodicity")
@@ -1599,6 +1606,8 @@ def spec_from_args(args) -> Spec:
         plus_u=parse_plus_u(getattr(args, "plus_u", None),
                             getattr(args, "plus_u_l", 2)),
         plus_u_method=getattr(args, "plus_u_method", None),
+        print_plus_u=getattr(args, "print_plus_u", False),
+        plus_u_print_every=getattr(args, "plus_u_print_every", 0),
         periodic=args.periodic,
         vacuum=args.vacuum,
         cell=parse_cell(args.cell),

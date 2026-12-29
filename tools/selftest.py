@@ -1988,6 +1988,44 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         failures += 1
         print("  FAIL U_MINUS_J=0 没警告")
 
+    # ---- &DFT/&PRINT/&PLUS_U：DFT+U 的占据矩阵打印 ------------------------ #
+    print_text = render_document(
+        build(Spec(task="energy", structure=silicon, plus_u={"Si": (2, 4.0)},
+                   print_plus_u=True, plus_u_print_every=0), index).sections,
+        title="t", notes=[])
+    print_every = render_document(
+        build(Spec(task="energy", structure=silicon, plus_u={"Si": (2, 4.0)},
+                   print_plus_u=True, plus_u_print_every=5), index).sections,
+        title="t", notes=[])
+    print_no_u = render_document(
+        build(Spec(task="energy", structure=silicon, print_plus_u=True),
+              index).sections, title="t", notes=[])
+    print_off = render_document(
+        build(Spec(task="energy", structure=silicon,
+                   plus_u={"Si": (2, 4.0)}), index).sections, title="t", notes=[])
+    if ("&PLUS_U ON" in print_text and "ADD_LAST SYMBOLIC" in print_text
+            and "QS_SCF 0" in print_text
+            and "QS_SCF 5" in print_every
+            and "&PLUS_U ON" not in print_no_u
+            and "&PLUS_U ON" not in print_off):
+        print("  ok   &DFT/&PRINT/&PLUS_U：勾了写 &PLUS_U ON + EACH QS_SCF N + "
+              "ADD_LAST SYMBOLIC；没填 U / 没勾时不写")
+    else:
+        failures += 1
+        print("  FAIL PLUS_U 打印键没写对（ON / EACH / ADD_LAST / 默认不写）")
+    print_body = (
+        "&FORCE_EVAL\n METHOD QUICKSTEP\n &DFT\n  BASIS_SET_FILE_NAME x\n"
+        "  POTENTIAL_FILE_NAME y\n  &PRINT\n   &PLUS_U ON\n    &EACH\n"
+        "     QS_SCF 1\n    &END EACH\n   &END PLUS_U\n  &END PRINT\n &END DFT\n"
+        " &SUBSYS\n   &CELL\n    ABC 5 5 5\n   &END CELL\n   &COORD\n"
+        "    Si 0 0 0\n   &END COORD\n   &KIND Si\n    BASIS_SET DZVP\n"
+        "    POTENTIAL GTH-PBE\n   &END KIND\n  &END SUBSYS\n&END FORCE_EVAL")
+    if _plus_levels(print_body, "plus-u-print-without-dft-u") == ["info"]:
+        print("  ok   手写输入里只有 &PRINT/&PLUS_U、没有 &DFT_PLUS_U → info")
+    else:
+        failures += 1
+        print("  FAIL 只有 PLUS_U 打印键没有 DFT+U 时没提示")
+
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,
                   magnetization={"O": 2.0}, scf="DIAGONALIZATION",

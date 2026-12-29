@@ -2,7 +2,7 @@
 
 鼠标悬浮在界面上任意「?」上就会显示下面这些内容；带手册链接的「?」还可以点击直接打开对应的手册页。
 
-共 225 条。
+共 227 条。
 
 ## 结构
 
@@ -660,6 +660,29 @@ DFT+U 的 **L（轨道角动量量子数）**：受修正的壳层是哪个。
 选「跟随 CP2K 默认」= 不写这个关键字（等价于 MULLIKEN）。注意它只在填了 U 时才有意义：只写它不会打开 DFT+U。
 
 手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/FORCE_EVAL/DFT.html#CP2K_INPUT.FORCE_EVAL.DFT.PLUS_U_METHOD>
+
+## print_plus_u
+
+*标识*：`print_plus_u`
+
+**打印 DFT+U 的占据矩阵**（`&DFT/&PRINT/&PLUS_U`）：每个带 `&DFT_PLUS_U` 的原子种类、每个原子，打印 q 矩阵、它的本征值/本征向量，以及 U 斜坡时当前的 U(eff)（`dft_plus_u.F` 的 `DFT+U occupations ...` 表）。
+• 这是**看 DFT+U 到底修正了哪个壳层、占据数对不对**的地方；DFT+U 能量（`DFT+U energy:`）本来就会在 SCF 末尾打印，不需要这个键。
+• 输出进**主日志**（`FILENAME` 默认 `__STD_OUT__`，也就是 cp2k 的 `.out`），不是单独文件；刷屏怕长可以调下面的间隔。
+• CP2K 把这一键注册在 `PRINT_LEVEL HIGH`、`EACH QS_SCF 0`——所以裸写 `&PLUS_U`在默认 MEDIUM 下**什么都不打印**；工具写的是 `&PLUS_U ON` + `&EACH QS_SCF N` + `ADD_LAST SYMBOLIC`，保证真能打出来。
+• 没填 DFT+U（没有任何 `&DFT_PLUS_U` 段）时这个键没有东西可打，控件会变灰。
+
+手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/FORCE_EVAL/DFT/PRINT/PLUS_U.html>
+
+## plus_u_print_every
+
+*标识*：`plus_u_print_every`
+
+`&PRINT/&PLUS_U` 的 `&EACH QS_SCF`：**每 N 个 SCF 迭代**打印一次 DFT+U 占据。
+• **0 = 只在 SCF 收敛的那一次迭代**（靠 `ADD_LAST SYMBOLIC`），单点/优化/只想看最终占据时最省事；
+• N = 1 每步都打（CP2K 自己的 `tests/QS/regtest-plus_u` 就这么写），想看占据在 SCF 里怎么演化时用；大体系会刷屏，一般填 5–20。
+它数的是**同一次力计算内部的 SCF 迭代**，不是 MD / 优化步。
+
+手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/FORCE_EVAL/DFT/PRINT/PLUS_U/EACH.html#CP2K_INPUT.FORCE_EVAL.DFT.PRINT.PLUS_U.EACH.QS_SCF>
 
 ## CUTOFF
 
