@@ -2547,6 +2547,29 @@ HELP: dict[str, Help] = {
         "太大路径会僵硬、鞍点被压歪；太小镜像会聚在一起。\n"
         "调它之前先确认收敛判据（MAX_FORCE/RMS_FORCE）是否设得太松。",
         "MOTION/BAND", "K_SPRING"),
+    "nproc_rep": Help(
+        "`&MOTION/&BAND/NPROC_REP`：**每个镜像环境分到几个 MPI 进程**"
+        "（CP2K 默认 1）。\n"
+        "BAND 的并行方式（`neb_methods.F` / `replica_methods.F`）："
+        "进程被切成 `nrep = max(1, MPI进程数 / NPROC_REP)` 个 replica 环境，"
+        "**每个环境是一个完整的 force_env（自己的 DFT：波函数、密度、矩阵…）**，"
+        "负责编号 `k, k+nrep, k+2nrep, …` 的镜像；一次算几个镜像是循环"
+        "`step = nrep` 分块算的（`neb_calc_energy_forces` 里的 "
+        "`DO irep = 1, NUMBER_OF_REPLICA, nrep`）。\n"
+        "- 所以**同时计算的镜像数 ≈ min(nrep, NUMBER_OF_REPLICA)**，"
+        "内存 ≈ 这个数 × 单点能算一次的内存（每步每个镜像都要算能量和力）；\n"
+        "- NPROC_REP 保持默认 1、又用很多 MPI 进程时：`-np 10` 跑 10 个镜像 "
+        "→ 10 个镜像**同时**各占一份 DFT 内存；`-np 40` 甚至建 40 个 replica "
+        "环境（超过镜像数的环境没有活干，但已经建好）。这就是「一开跑内存就满」的原因；\n"
+        "- 想省内存：把 NPROC_REP 设成 `MPI进程数 / 能同时容纳的镜像数`——"
+        "如 40 进程只想同时算 2 个镜像 → NPROC_REP 20（每个镜像 20 进程，"
+        "10 个镜像分 5 批算完，内存 ≈ 2 个单点）；或减少 NUMBER_OF_REPLICA / "
+        "减少 MPI 进程数；\n"
+        "- 输出里 `REPLICA| layout of the replica grid, number of groups` 与 "
+        "`MAPPING OF BAND REPLICA TO REPLICA ENV` 会写明实际开了几个 replica 环境。\n"
+        "- 注意：`NPROC_REP` 与 `NUMBER_OF_REPLICA` 的单位不同——前者是**每个镜像"
+        "的进程数**，后者是**镜像个数**。",
+        "MOTION/BAND", "NPROC_REP"),
     "replicas": Help(
         "按 反应物 → 中间态 → 产物 的顺序给出至少 5 个镜像，每个都是"
         "完整坐标文件（带晶胞）。\n"

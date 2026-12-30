@@ -300,6 +300,7 @@ def main() -> int:
         generate.w_lattice.setCurrentIndex(0)
         generate.w_replicas.clear()
         generate.w_neb_replicas.setValue(0)
+        generate.w_nproc_rep.setValue(1)
         # the 元动力学 block is on the MD page but feeds the same Spec: leaving it
         # switched on would leak into every case below
         reset_metadyn()
@@ -2070,6 +2071,7 @@ def main() -> int:
         "new", "--task", "neb", "--structure", SILICON,
         "--replica", str(neb_img1), "--replica", str(neb_img2),
         "--replicas", "7", "--band-type", "IT-NEB", "--k-spring", "0.08",
+        "--nproc-rep", "2",
         "--project", "nebimp", "--out", str(imported_neb)])
     neb_text = imported_neb.read_text(encoding="utf-8")
     check("COORD_FILE_NAME img-01.xyz" in neb_text,
@@ -2083,8 +2085,9 @@ def main() -> int:
           f"读参数把任务读成 NEB：{generate.task_combo.currentData()}")
     check(generate.w_band_type.currentText() == "IT-NEB"
           and abs(generate.w_k_spring.value() - 0.08) < 1e-9
-          and generate.w_neb_replicas.value() == 7,
-          "NEB 的 BAND_TYPE / K_SPRING / NUMBER_OF_REPLICA 读回控件")
+          and generate.w_neb_replicas.value() == 7
+          and generate.w_nproc_rep.value() == 2,
+          "NEB 的 BAND_TYPE / K_SPRING / NUMBER_OF_REPLICA / NPROC_REP 读回控件")
     neb_list = [generate.w_replicas.item(i).text()
                 for i in range(generate.w_replicas.count())]
     check(neb_list == ["img-01.xyz", "img-02.xyz"],
@@ -2096,6 +2099,7 @@ def main() -> int:
             ["new", "--task", "neb", "--structure", str(imported_neb),
              "--replica", "img-01.xyz", "--replica", "img-02.xyz",
              "--replicas", "7", "--band-type", "IT-NEB", "--k-spring", "0.08",
+             "--nproc-rep", "2",
              "--project", "nebimp", "--stdout"])
 
     # 保存到另一个目录：裸文件名按 .inp 所在目录找到并复制，输入里仍写文件名

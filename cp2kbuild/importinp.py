@@ -399,6 +399,8 @@ RULES: tuple[Rule, ...] = (
     # ---- &MOTION: BAND (NEB) ------------------------------------------ #
     Rule("band_type", "NEB 类型", ("MOTION", "BAND"), "BAND_TYPE", "upper"),
     Rule("k_spring", "弹簧常数", ("MOTION", "BAND"), "K_SPRING", "float"),
+    Rule("nproc_rep", "每镜像进程数 NPROC_REP", ("MOTION", "BAND"), "NPROC_REP",
+         "int"),
     Rule("replicas", "总镜像数 NUMBER_OF_REPLICA", ("MOTION", "BAND"),
          "NUMBER_OF_REPLICA", "int"),
     # ---- &KPOINTS ----

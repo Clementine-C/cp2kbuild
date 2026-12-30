@@ -991,6 +991,12 @@ def add_common(parser: argparse.ArgumentParser) -> None:
                         choices=["GAUSSIAN", "LORENTZIAN", "PSEUDO_VOIGT"])
     parser.add_argument("--band-type", default="CI-NEB",
                         choices=["CI-NEB", "IT-NEB", "B-NEB", "D-NEB", "SM", "EB"])
+    parser.add_argument("--nproc-rep", type=int, default=1, metavar="N",
+                        help="NEB: &BAND NPROC_REP, MPI ranks per replica (default "
+                             "1). ranks/NPROC_REP replicas run in parallel, each a "
+                             "full DFT force_env, so memory is about that many "
+                             "single points - raise it (or lower the rank count / "
+                             "NUMBER_OF_REPLICA) when memory runs out")
     parser.add_argument("--replica", action="append", default=[], metavar="XYZ",
                         help="NEB: one reactant/product/intermediate image file")
     parser.add_argument("--replicas", type=int, default=0,
@@ -1763,6 +1769,7 @@ def spec_from_args(args) -> Spec:
         replicas=args.replicas,
         replica_files=list(args.replica),
         k_spring=args.k_spring,
+        nproc_rep=args.nproc_rep,
         print_level=args.print_level,
         walltime=args.walltime,
         print_molden=args.molden,

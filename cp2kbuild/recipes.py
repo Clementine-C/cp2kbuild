@@ -788,6 +788,11 @@ class Spec:
     replicas: int = 0
     replica_files: list[str] = field(default_factory=list)
     k_spring: float = 0.05
+    #: &BAND NPROC_REP: MPI ranks per replica environment.  The number of
+    #: replicas computed in parallel is MAX(1, ranks/NPROC_REP) (capped by the
+    #: band's NUMBER_OF_REPLICA); each one is a full force_env, so memory grows
+    #: with that number.  CP2K's default is 1.
+    nproc_rep: int = 1
 
     # output
     print_level: str = "MEDIUM"
@@ -3153,6 +3158,10 @@ def band_section(spec: Spec) -> Section:
         number_comment = "number of images, endpoints included"
     band.set("NUMBER_OF_REPLICA", declared, comment=number_comment)
     band.set("K_SPRING", float(spec.k_spring))
+    band.set("NPROC_REP", max(1, int(spec.nproc_rep)),
+             comment="MPI ranks per replica: ranks/NPROC_REP replicas run "
+                     "in parallel, each one a full DFT force_env - the memory "
+                     "is about that many single points (CP2K default 1)")
     band.set("ROTATE_FRAMES", True)
     # only CI-NEB has a dedicated sub-block; every other type is configured
     # through the shared convergence control

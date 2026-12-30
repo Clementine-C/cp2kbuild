@@ -249,6 +249,7 @@ def part1_import(index: DataIndex, db=None) -> int:
             mm_charges=[("Ar", 0.0)])),
         ("NEB（IT-NEB，3 个镜像文件 + NUMBER_OF_REPLICA 7）", dict(
             task="neb", structure=silicon, band_type="IT-NEB", k_spring=0.08,
+            nproc_rep=4,
             replicas=7,
             replica_files=["img-01.xyz", "img-02.xyz", "img-03.xyz"])),
         ("k 点 + 立方体 + 固定原子", dict(

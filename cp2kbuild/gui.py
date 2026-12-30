@@ -2089,6 +2089,10 @@ class GenerateTab(QWidget):
             self.w_k_spring.setValue(0.05)
             form_row(form, "band_type", "NEB 类型", self.w_band_type)
             form_row(form, "k_spring", "弹簧常数", self.w_k_spring)
+            self.w_nproc_rep = QSpinBox()
+            self.w_nproc_rep.setRange(1, 9999)
+            self.w_nproc_rep.setValue(1)
+            form_row(form, "nproc_rep", "每镜像进程数 NPROC_REP", self.w_nproc_rep)
             self.w_neb_replicas = QSpinBox()
             self.w_neb_replicas.setRange(0, 999)
             self.w_neb_replicas.setValue(0)
@@ -2402,6 +2406,7 @@ class GenerateTab(QWidget):
             "pdos_broaden_type": self.w_pdos_broaden_type,
             "band_type": self.w_band_type,
             "k_spring": self.w_k_spring,
+            "nproc_rep": self.w_nproc_rep,
             "replicas": self.w_neb_replicas,
             "replica_files": self.w_replicas,
         }
@@ -6381,6 +6386,7 @@ class GenerateTab(QWidget):
         self.w_pdos_broaden_type.setCurrentText("GAUSSIAN")
         self.w_band_type.setCurrentText(BAND_TYPES[0])
         self.w_k_spring.setValue(0.05)
+        self.w_nproc_rep.setValue(1)
         self.w_neb_replicas.setValue(0)
         # the NEB image list is kept: like the structure file it says *which*
         # system, not how to compute it
@@ -6762,6 +6768,7 @@ class GenerateTab(QWidget):
         elif task == "neb":
             spec.band_type = self.w_band_type.currentText()
             spec.k_spring = self.w_k_spring.value()
+            spec.nproc_rep = self.w_nproc_rep.value()
             spec.replica_files = [self.w_replicas.item(i).text()
                                   for i in range(self.w_replicas.count())]
             # 0 = "same as the number of files"; larger lets CP2K interpolate
