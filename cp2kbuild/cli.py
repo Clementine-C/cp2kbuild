@@ -111,6 +111,38 @@ def build_parser() -> argparse.ArgumentParser:
                           "inside it is a separate thing and defaults to cp2k)")
     new.add_argument("--stdout", action="store_true", help="print instead of writing")
 
+    # ---- idpp --------------------------------------------------------- #
+    idpp = sub.add_parser(
+        "idpp",
+        help="IDPP interpolation: fill the missing NEB images from two endpoints",
+        description="Relax the intermediate images of a NEB band on an "
+                    "image-dependent pair potential (Smidstrup, Pedersen, "
+                    "Stokbro and Jonsson, J. Chem. Phys. 140, 214106 (2014)) "
+                    "and write them as ordinary XYZ files.  Point the &REPLICA "
+                    "blocks of a RUN_TYPE BAND input at them - this works with "
+                    "every CP2K version (2026.2 has no IDPP keyword of its own; "
+                    "it only interpolates linearly between images it is given). "
+                    "Written from the paper in this tool's own MIT code, not "
+                    "copied from ASE (LGPL).",
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    idpp.add_argument("start", metavar="START.xyz",
+                      help="reactant (first) structure")
+    idpp.add_argument("end", metavar="END.xyz",
+                      help="product (last) structure; same atoms, same order")
+    idpp.add_argument("--images", type=int, default=7, metavar="N",
+                      help="total number of images, endpoints included "
+                           "(default 7)")
+    idpp.add_argument("--out-dir", default=None, metavar="DIR",
+                      help="where the <prefix>-NN.xyz files go (default: next "
+                           "to START)")
+    idpp.add_argument("--prefix", default=None, metavar="NAME",
+                      help="file name prefix (default: <start stem>_idpp)")
+    idpp.add_argument("--fmax", type=float, default=0.05, metavar="F",
+                      help="stop when the largest IDPP pair force is below F "
+                           "(default 0.05)")
+    idpp.add_argument("--steps", type=int, default=300, metavar="N",
+                      help="max FIRE iterations per interior image (default 300)")
+
     # ---- scan --------------------------------------------------------- #
     scan = sub.add_parser(
         "scan",
@@ -2056,6 +2088,36 @@ def restart_files_in(directory: Path, project: str) -> dict[str, Path]:
     return found
 
 
+def cmd_idpp(args) -> int:
+    """Write NEB images relaxed on the image-dependent pair potential."""
+    from .idpp import interpolate
+
+    if args.images < 2:
+        raise ValueError("--images 至少是 2（含两端）")
+    start = read_structure(args.start)
+    end = read_structure(args.end)
+    result = interpolate(start, end, args.images,
+                         max_steps=args.steps, fmax=args.fmax)
+    start_path = Path(args.start)
+    out_dir = Path(args.out_dir) if args.out_dir else start_path.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    prefix = args.prefix or f"{start_path.stem}_idpp"
+    width = max(2, len(str(args.images)))
+    written: list[Path] = []
+    for number, image in enumerate(result.images, start=1):
+        path = out_dir / f"{prefix}-{number:0{width}d}.xyz"
+        write_text_lf(path, image.to_xyz())
+        written.append(path)
+    for path in written:
+        print(path)
+    worst = max(result.max_forces) if result.max_forces else 0.0
+    print(f"note: wrote {len(written)} IDPP images to {out_dir} "
+          f"(largest residual pair force {worst:.3g}); list them in path order "
+          "in the NEB &REPLICA blocks (the GUI's image list or --replica)",
+          file=sys.stderr)
+    return 0
+
+
 def _restart_note(out: Path, project: str, spec: Spec) -> None:
     """Say which restart files this run will read (they are inherited)."""
     found = restart_files_in(out.parent, project)
@@ -2515,6 +2577,7 @@ def main(argv: list[str] | None = None) -> int:
 
     handlers = {
         "new": cmd_new,
+        "idpp": cmd_idpp,
         "ramp": cmd_ramp,
         "scan": cmd_scan,
         "mmcheck": cmd_mmcheck,

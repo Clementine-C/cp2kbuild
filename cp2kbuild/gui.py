@@ -2097,8 +2097,12 @@ class GenerateTab(QWidget):
             add.clicked.connect(self.add_replicas)
             remove = QPushButton("移除选中")
             remove.clicked.connect(self.remove_replicas)
+            idpp = QPushButton("IDPP 插值…")
+            idpp.clicked.connect(self.idpp_interpolate)
             buttons.addWidget(add)
             buttons.addWidget(remove)
+            buttons.addWidget(idpp)
+            buttons.addWidget(help_badge("idpp"))
             holder = QWidget()
             holder_layout = QVBoxLayout(holder)
             holder_layout.setContentsMargins(0, 0, 0, 0)
@@ -2108,7 +2112,9 @@ class GenerateTab(QWidget):
             note = QLabel("按顺序给出 5 个以上镜像（反应物→产物）。NEB 需要晶胞，"
                           "请在上面填「真空层」或「晶胞」。总镜像数 > 镜像文件数时，"
                           "CP2K 会把缺少的中间镜像用线性二分（相邻镜像取平均）"
-                          "自动插值补上；IDPP 插值只在 CP2K trunk，2026.2 没有。")
+                          "自动插值补上；IDPP 插值只在 CP2K trunk，2026.2 没有——"
+                          "想在 2026.2 用 IDPP，就放两个端点然后点「IDPP 插值…」，"
+                          "工具按论文自己算中间镜像。")
             note.setWordWrap(True)
             note.setStyleSheet("color:#5d6d7e;")
             form.addRow(note)
@@ -5349,6 +5355,76 @@ class GenerateTab(QWidget):
         for item in self.w_replicas.selectedItems():
             self.w_replicas.takeItem(self.w_replicas.row(item))
         self.schedule()
+
+    def idpp_interpolate(self) -> None:
+        """Fill the missing NEB images by IDPP between the first and last file.
+
+        The interpolation runs on this tool's own implementation of the
+        image-dependent pair potential (see ``cp2kbuild/idpp.py``); the files
+        it writes are ordinary XYZ images that CP2K reads through ``&REPLICA``
+        - no CP2K version needs to support IDPP for this to work.
+        """
+        files = [self.w_replicas.item(i).text()
+                 for i in range(self.w_replicas.count())]
+        if len(files) < 2:
+            QMessageBox.information(
+                self, "IDPP 插值",
+                "先在「镜像文件」里放至少两个端点（反应物在前、产物在后），"
+                "再点这个按钮生成中间的镜像。")
+            return
+        start, end = Path(files[0]), Path(files[-1])
+        if start == end:
+            QMessageBox.information(
+                self, "IDPP 插值",
+                "首尾两个「镜像文件」是同一个文件：IDPP 需要反应物和两个"
+                "不同的端点结构。")
+            return
+        spin = self.w_neb_replicas.value()
+        default_images = max(3, spin or len(files))
+        images, ok = QInputDialog.getInt(
+            self, "IDPP 插值", "镜像总数（含两端）：", default_images, 3, 999)
+        if not ok:
+            return
+        out_dir = start.parent
+        prefix = f"{start.stem}_idpp"
+        width = max(2, len(str(images)))
+        targets = [out_dir / f"{prefix}-{n:0{width}d}.xyz"
+                   for n in range(1, images + 1)]
+        existing = [path.name for path in targets if path.exists()]
+        if existing:
+            answer = QMessageBox.question(
+                self, "IDPP 插值",
+                f"{out_dir} 里已经有 {len(existing)} 个同名文件"
+                f"（如 {existing[0]}），覆盖吗？")
+            if answer != QMessageBox.Yes:
+                return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            from .idpp import interpolate
+            from .structures import read_structure
+
+            result = interpolate(read_structure(str(start)),
+                                 read_structure(str(end)), images)
+            for path, image in zip(targets, result.images):
+                write_text_lf(path, image.to_xyz())
+        except Exception as exc:  # noqa: BLE001 - show the reason, do not crash
+            QMessageBox.warning(self, "IDPP 插值失败", str(exc))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.w_replicas.clear()
+        for path in targets:
+            self.w_replicas.addItem(str(path))
+        # the list now holds every image, so 0 (= same as the file count) is
+        # the right NUMBER_OF_REPLICA again
+        self.w_neb_replicas.setValue(0)
+        self.schedule()
+        worst = max(result.max_forces) if result.max_forces else 0.0
+        QMessageBox.information(
+            self, "IDPP 插值",
+            f"已生成 {len(targets)} 个镜像并填入「镜像文件」"
+            f"（{start.name} → {end.name}，最大残余 IDPP 力 {worst:.3g}）。\n"
+            "这只是 NEB 的初始猜测；总镜像数已设回「= 镜像文件数」。")
 
     def _structure_from_own_restart(self, path: str) -> tuple[Any, str, str] | None:
         """A CP2K input without ``&COORD``: fall back to the restart it writes.

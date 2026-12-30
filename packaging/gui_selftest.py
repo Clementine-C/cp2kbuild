@@ -3654,6 +3654,70 @@ def main() -> int:
              "--replicas", "7", "--stdout"])
 
     # ------------------------------------------------------------------ #
+    # NEB：IDPP 插值按钮 —— 工具自己实现的 IDPP 生成中间镜像并填回列表
+    # ------------------------------------------------------------------ #
+    print("\n== NEB：IDPP 插值按钮 ==")
+    reset_gui()
+    from cp2kbuild import gui as gui_module
+    import tempfile as _tempfile
+
+    with _tempfile.TemporaryDirectory() as _idpp_tmp:
+        _idpp_dir = Path(_idpp_tmp)
+        reactant = _idpp_dir / "react.xyz"
+        product = _idpp_dir / "prod.xyz"
+        reactant.write_text("3\nwater\nO 0 0 0\nH 1 0 0\nH -0.24 0.97 0\n",
+                            encoding="utf-8")
+        product.write_text("3\nwater rotated\nO 0 0 0\nH 0 1 0\nH -0.97 -0.24 0\n",
+                           encoding="utf-8")
+        generate.load_from_path(WATER)
+        set_task("neb")
+        generate.w_replicas.clear()
+        generate.w_replicas.addItem(str(reactant))
+        generate.w_replicas.addItem(str(product))
+        pump(200)
+        real_get_int = gui_module.QInputDialog.getInt
+        real_information = gui_module.QMessageBox.information
+        real_question = gui_module.QMessageBox.question
+        real_warning = gui_module.QMessageBox.warning
+        messages: list[tuple] = []
+        gui_module.QInputDialog.getInt = staticmethod(lambda *a, **k: (5, True))
+        gui_module.QMessageBox.information = staticmethod(
+            lambda *a, **k: messages.append(("info",) + a[:2])
+            or gui_module.QMessageBox.Ok)
+        gui_module.QMessageBox.question = staticmethod(
+            lambda *a, **k: gui_module.QMessageBox.Yes)
+        gui_module.QMessageBox.warning = staticmethod(
+            lambda *a, **k: messages.append(("warn",) + a[:2])
+            or gui_module.QMessageBox.Ok)
+        try:
+            generate.idpp_interpolate()
+        finally:
+            gui_module.QInputDialog.getInt = real_get_int
+            gui_module.QMessageBox.information = real_information
+            gui_module.QMessageBox.question = real_question
+            gui_module.QMessageBox.warning = real_warning
+        pump(300)
+        files = [generate.w_replicas.item(i).text()
+                 for i in range(generate.w_replicas.count())]
+        expected = [str(_idpp_dir / f"react_idpp-{n:02d}.xyz")
+                    for n in range(1, 6)]
+        check(files == expected and all(Path(p).is_file() for p in files),
+              f"IDPP 按钮生成 5 个镜像并填回列表（{len(files)} 个文件）")
+        check(not any(entry[0] == "warn" for entry in messages),
+              f"IDPP 插值没报错：{messages}")
+        check(generate.w_neb_replicas.value() == 0,
+              "填回完整镜像列表后总镜像数回到 0（= 镜像文件数）")
+        text = gui_text()
+        check("NUMBER_OF_REPLICA 5" in text
+              and sum(1 for line in text.splitlines()
+                      if line.strip() == "&REPLICA") == 5,
+              "生成的 NEB 输入有 5 个 &REPLICA、NUMBER_OF_REPLICA 5")
+        compare("IDPP 生成的 5 个镜像",
+                ["new", "--task", "neb", "--structure", WATER, "--vacuum", "12"]
+                + [arg for p in expected for arg in ("--replica", p)]
+                + ["--stdout"])
+
+    # ------------------------------------------------------------------ #
     # the preview must refresh on its own: nobody calls refresh() here, the
     # debounce timer of the tab has to do it
     # ------------------------------------------------------------------ #

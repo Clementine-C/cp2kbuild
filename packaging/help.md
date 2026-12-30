@@ -2,7 +2,7 @@
 
 鼠标悬浮在界面上任意「?」上就会显示下面这些内容；带手册链接的「?」还可以点击直接打开对应的手册页。
 
-共 228 条。
+共 229 条。
 
 ## 结构
 
@@ -2554,9 +2554,21 @@ NEB 变体：
 • **大于镜像文件数**：CP2K 把缺少的中间镜像**自动插值**补上——2026.2 是「迭代二分 + 相邻坐标取平均」的**线性**插值（`neb_utils.F`：`NEB| Interpolating ... missing replica by stepwise bisection of distance`），不需要你先生成那些结构文件；
 • **小于镜像文件数**：CP2K 的 `CPASSERT(input_nr_replica <= neb_nr_replica)` 会中止（校验器 error `neb-replica-too-many`）；
 • 5–9 个（含端点）通常够看势垒形状；精确势垒要更多并做收敛测试；
-• 插值只是初始猜测，真正的势垒由 NEB 优化决定；线性插值在两个构型差别大时可能让原子靠太近（→ 需要 IDPP 的场合），但 2026.2 没有 IDPP，可以先用更多锚点镜像（手工或 ASE 的 `idpp_interpolate` 生成）规避。
+• 插值只是初始猜测，真正的势垒由 NEB 优化决定；线性插值在两个构型差别大时可能让原子靠太近——这种场合用下面的「IDPP 插值…」按钮：工具会按论文的 IDPP 自己生成中间镜像（2026.2 也一样能用），或者你把更多中间镜像手工放进去。
 
 手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/MOTION/BAND.html#CP2K_INPUT.MOTION.BAND.NUMBER_OF_REPLICA>
+
+## idpp
+
+*标识*：`idpp`
+
+**IDPP 插值**：把镜像列表的**第一个**和**最后一个**文件当作反应物和产物，按 image-dependent pair potential 生成中间的镜像，并把列表替换成「反应物 → 中间 → 产物」的完整顺序。
+算法出自 S. Smidstrup, A. Pedersen, K. Stokbro, H. Jónsson, *J. Chem. Phys.* **140**, 214106 (2014)：第 i 个镜像里原子对 (a,b) 的**目标距离**取两端距离的线性插值 (1−t)·d_start + t·d_end（t = i/(N−1)），从线性插值坐标出发，用 FIRE 最小化 E = Σ_{a<b} (d_ab − d_target)² / d_ab⁴（两端固定）。全程只算几何：不调用 CP2K、不算能量、不需要 CP2K 认识 IDPP。
+- 它解决线性插值让原子贴太近/穿过的问题，初始路径比 CP2K 的自动线性二分（`NUMBER_OF_REPLICA > &REPLICA 段数`）更好；
+- 会问你「镜像总数（含两端）」（3–999，默认取当前总镜像数或文件数），文件写到起点文件旁边，名字是 `<起点文件名>_idpp-01.xyz` …，同名会先问覆盖；生成后总镜像数自动归「= 镜像文件数」，直接生成输入即可（CP2K 2026.2 读 `&REPLICA` 文件，不需要它支持 IDPP）；
+- 两端必须原子数相同、元素相同、顺序一致（否则报出第几个原子不同）；晶胞沿用起点文件（周期体系请给一致的、未回卷坐标，否则 IDPP 会把穿过边界的原子当成贴得太近）；
+- 这是本工具 **MIT 许可下按论文自己写的代码**（`cp2kbuild/idpp.py`），没有复制 ASE（LGPL-2.1+）的源码；
+- 命令行等价：`cp2kbuild idpp START.xyz END.xyz --images N`（`--steps`/`--fmax` 控制 FIRE 收敛，默认 300 步 / 0.05；40 原子、10 个镜像大约几秒，更大体系要等一会儿）。
 
 ## 待校验文件
 

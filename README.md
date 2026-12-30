@@ -1119,7 +1119,7 @@ cp2kbuild-gui-2026.2.exe                :: 打包后的 exe，双击即可
 
 **「保存」/「复制」/「恢复默认」固定在左栏底部**（另一个真实反馈："这三个按钮能固定住吗"）。它们以前在滚动区**里面**、排在整张表单的最后，参数一多、窗口一矮就得先滚到底才能点；现在它们是滚动区外面的动作栏，表单怎么滚都不动。同一轮还修了"左栏有时候显示不完全"：面板需要 **710 px**，而默认栏位 700 px 减去竖滚动条只剩 **686 px**，于是横向滚动条一直在、每行右端被藏住。现在初始宽度是**算出来的**（`form_host.minimumSizeHint()` + 滚动条 + 余量，见 `GenerateTab._needed_form_width`），并把几处"一行塞太多控件"的地方改窄了：`&EACH`/`ADD_LAST` 那两行（九个控件要 650 px）改成**每行两段**、表格不再按列宽和向父面板要宽度（表格要 720 px 的列宽是自己横向滚动的事，`ExcelTable.minimumSizeHint` 覆写成 260）、按钮排成两行、几个长标签搬进「?」。自测里现在钉住了这件事：四种状态下都要求"视口 ≥ 内容最小宽度且没有横向滚动条"，并断言动作栏不在滚动区里、滚到顶或底位置不变。
 
-**每个参数旁边都有一个「?」**（共 248 个），鼠标悬浮显示这个参数该选什么、典型值是多少、最常见的坑是什么。
+**每个参数旁边都有一个「?」**（共 249 个），鼠标悬浮显示这个参数该选什么、典型值是多少、最常见的坑是什么。
 提示**只挂在「?」上**：悬浮输入框、下拉框、按钮本身不会弹出任何东西——否则那一条长提示会正好盖住你要填的那几个框。例如 CUTOFF 会告诉你"这是最需要自己收敛的参数，SZV≈350、DZVP≈400、TZVP≈600"，色散会告诉你"分子晶体/吸附/层状材料必须加，不加会算成几乎没有结合"。
 
 其中 159 个「?」**可以直接点击**打开对应的手册页（`&FORCE_EVAL/DFT/MGRID/CUTOFF` 之类），因为帮助里写的手册位置是拿内置手册数据库核对过的——写错会 404，所以自测里有一条专门检查这个。
@@ -1269,6 +1269,32 @@ python -m cp2kbuild new --task freq --structure examples\water.xyz ^
 `--structure 1_geo-1.restart` 给它（要接速度就再加 `--restart 1_geo-1.restart
 --restart-take vel`）：坐标和晶胞从 restart 里读成 `&COORD`/`&CELL`，这就是本次要算的体系。
 GUI 上对应「从上次续算」右边的「读它的坐标」。
+
+### 过渡态：IDPP 插值（不依赖 CP2K 的版本）
+
+CP2K 2026.2 在 `NUMBER_OF_REPLICA` 大于 `&REPLICA` 段数时只会**线性二分**补镜像；它自己的
+IDPP（`&MOTION/&BAND/INTERPOLATION_METHOD` = `LI_IDPP`/`S_IDPP`）是 2026-11 才进 trunk
+的，2026.2 没有。工具里可以**自己生成 IDPP 初始路径**——按 Smidstrup, Pedersen, Stokbro,
+Jónsson, [*J. Chem. Phys.* **140**, 214106 (2014)](https://doi.org/10.1063/1.4879843) 的公式
+在 `cp2kbuild/idpp.py` 里重新实现（纯 Python、MIT；**没有复制 ASE 的 LGPL 代码**），
+生成的是普通 XYZ 镜像，CP2K 2026.2 用它当 `&REPLICA` 完全没问题：
+
+```bat
+:: 反应物/产物 → 7 个镜像（含两端），写到 react_idpp-01.xyz … react_idpp-07.xyz
+python -m cp2kbuild idpp react.xyz prod.xyz --images 7
+:: 再把它们按顺序填进 NEB（或直接在界面列表里替换）
+python -m cp2kbuild new --task neb --structure react.xyz ^
+    --replica react_idpp-01.xyz --replica react_idpp-02.xyz ... --out neb.inp
+```
+
+界面上：在「过渡态 NEB」的「镜像文件」里只放**首尾两个端点** → 点「IDPP 插值…」→ 填总镜像数 →
+生成的文件自动替换进列表（总镜像数回到「= 镜像文件数」），直接生成输入即可。
+
+- 算法：第 i 个镜像的原子对目标距离 = 两端距离的线性插值 (1−t)·d₀ + t·d₁，从线性坐标出发用
+  FIRE 最小化 `E = Σ (d_ab − d_target)² / d_ab⁴`（两端固定）；只算几何、不算能量、不调用 CP2K；
+- 两端必须原子数相同、元素相同、顺序一致（会报出第几个原子不同）；
+- `--steps`（默认 300）/`--fmax`（默认 0.05）控制 FIRE；40 原子、10 镜像大约几秒；
+- 周期体系请给一致的、未回卷的坐标（IDPP 用笛卡尔距离，不处理最小镜像）。
 
 ### 经典 MD（METHOD FIST，力场）
 
@@ -1920,7 +1946,7 @@ python -m cp2kbuild keyword --section FORCE_EVAL/DFT/SCF --all
 - **MD**：`--ensemble {NVE,NVT,NPT_I,NPT_F,NPE_I,NPE_F,LANGEVIN,MSST,ISOKIN}`，`--thermostat {NOSE,CSVR,GLE,AD_LANGEVIN,NONE}`；NOSE/CSVR 自动带 `TIMECON`，GLE 会提示需要自己提供 S/A 矩阵；改变晶胞的系综自动加 `&BAROSTAT`。`--seed` 写进 `&GLOBAL SEED` 保证初速度可复现。
 - **色散**：`--dispersion d3bj` 生成完整的 `&VDW_POTENTIAL / &PAIR_POTENTIAL`，并自动填入与泛函一致的 `REFERENCE_FUNCTIONAL`。
 - **能带**：写的是 `RUN_TYPE ENERGY` + `&DFT/&PRINT/&BAND_STRUCTURE` + 按晶格类型自动给出的高对称路径（`cub/fcc/bcc/hex/tet/orc`），坐标用 `UNITS B_VECTOR`；同时给出 SCF 用的 Monkhorst-Pack 网格（默认按 ~20 Å 一个 k 点估算，可用 `--kpoint-grid 1 1 1` 覆盖）。
-- **NEB**：`RUN_TYPE BAND` + `&MOTION &BAND`（`CI-NEB` / `IT-NEB` / `B-NEB` / `D-NEB` / `SM` / `EB`）+ `&REPLICA` 列表 + 收敛判据；没给结构时会从第一个镜像文件推断晶胞和元素，仍无晶胞则明确警告。**CP2K 的 `RUN_TYPE BAND` 指的就是这条 NEB 过渡态搜索，不是能带**（`cp2k_runs.F` 里 `CASE (do_band)` 调的是 `neb`）；界面任务下拉框现在直接写「能带结构（RUN_TYPE ENERGY）」和「过渡态 NEB（RUN_TYPE BAND）」，能带页上也有这句提示。**自动插值**：2026.2 也能「只给端点、让 CP2K 自己补中间镜像」——把 `NUMBER_OF_REPLICA`（界面「总镜像数」、`--replicas N`）写得比 `&REPLICA` 段数多，`neb_utils.F` 会用**迭代二分 + 相邻坐标取平均**的线性插值补上（每一步把新镜像放在距离最大的相邻对中点）；这只是初始猜测，**不是 IDPP**。IDPP（`&MOTION/&BAND/INTERPOLATION_METHOD LI_IDPP / S_IDPP`）是 CP2K trunk 2026-11 才合入的（PR #6570/#6612），2026.2 没有这个关键字（写了会被 CP2K 当未知关键字拒绝、校验器也会报 `unknown-keyword`）。
+- **NEB**：`RUN_TYPE BAND` + `&MOTION &BAND`（`CI-NEB` / `IT-NEB` / `B-NEB` / `D-NEB` / `SM` / `EB`）+ `&REPLICA` 列表 + 收敛判据；没给结构时会从第一个镜像文件推断晶胞和元素，仍无晶胞则明确警告。**CP2K 的 `RUN_TYPE BAND` 指的就是这条 NEB 过渡态搜索，不是能带**（`cp2k_runs.F` 里 `CASE (do_band)` 调的是 `neb`）；界面任务下拉框现在直接写「能带结构（RUN_TYPE ENERGY）」和「过渡态 NEB（RUN_TYPE BAND）」，能带页上也有这句提示。**自动插值**：2026.2 也能「只给端点、让 CP2K 自己补中间镜像」——把 `NUMBER_OF_REPLICA`（界面「总镜像数」、`--replicas N`）写得比 `&REPLICA` 段数多，`neb_utils.F` 会用**迭代二分 + 相邻坐标取平均**的线性插值补上（每一步把新镜像放在距离最大的相邻对中点）；这只是初始猜测，**不是 IDPP**。IDPP（`&MOTION/&BAND/INTERPOLATION_METHOD LI_IDPP / S_IDPP`）是 CP2K trunk 2026-11 才合入的（PR #6570/#6612），2026.2 没有这个关键字（写了会被 CP2K 当未知关键字拒绝、校验器也会报 `unknown-keyword`）。**想在 2026.2 上就用 IDPP 初始路径**：用工具自带的「IDPP 插值…」按钮或 `cp2kbuild idpp START.xyz END.xyz --images N`（按论文自实现的 `cp2kbuild/idpp.py`，纯 Python、MIT，不依赖 ASE；见前面「过渡态：IDPP 插值」），生成的 XYZ 按顺序填进 `&REPLICA`。
 - **态密度（PDOS）**：同样写 `RUN_TYPE ENERGY`——**PDOS 也没有自己的 RUN_TYPE**；区别只在打印键：`&DFT/&PRINT/&DOS/&PDOS`（2026.2；2025.1 在 `&DFT/&PRINT/&PDOS` 下），SCF 用共享的 `&KPOINTS` 网格。界面任务下拉框写「态密度 PDOS（RUN_TYPE ENERGY）」。
 - **`&PRINT`**：默认只开必要的输出（力、偶极、轨迹），避免几百 MB 的 cube 文件。周期性体系不出偶极。
 - **`&PRINT` 的段参数是"打印等级"枚举，不是逻辑值**：写 `&FORCES ON`（不是 `&FORCES T`）。
@@ -2214,7 +2240,8 @@ legacy/           已归档的旧实现（旧的 scan/converge 与它的假扫�
 | 「提示」级别的措辞 | 三个同族提示（`keyword-alias` / `keyword-underscore-dash` / `legacy-keyword`）改成**中文 + 明确说"不用改"**，并在「建议」里给出下一步（手册里的关键字名、`cp2kbuild keyword <名字>`）。起因是用户反馈：工具自己生成的 `&TOPOLOGY` 写的是 `CONNECTIVITY`（CP2K 回归测试里 842 次 vs `CONN_FILE_FORMAT` 33 次，短写法才是常见写法），于是每次校验自己的输出都会冒出两行英文提示，看着像出了问题 | 全部通过 |
 | 行尾策略 | `new`/`scan`/`*_run.sh`/`*_analyse.sh`/`.ssv`/GUI 保存的文件一律 LF（shell 脚本在 Linux 上必须 LF，CRLF 的 shebang 会直接 `not found`） | 全部 LF |
 | 截断能脚本（真跑） | 用真 `sh`：过 `sh -n`；`cutoff_inputs.sh` 生成每个参数点目录且值换对；假 `mpirun`/`cp2k` 桩跑 `cutoff_run.sh`；`cutoff_analyse.sh` 写出能量随 CUTOFF 变化的 `cutoff_data.ssv`（含每档网格点数、表头保持教程格式）；第 2 步填好 CUTOFF 后一路跑通、没填时拒绝运行；**并逐个目录解析生成的输入，断言第 2 步扫的是 REL_CUTOFF、CUTOFF 保持固定、且没有活着的 `&EXT_RESTART`**（前一条以前没查，漏掉了两行 `sed` 写反的 bug） | 全部通过 |
-| 界面帮助 | 248 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
+| 界面帮助 | 249 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
+| IDPP 初始路径（自己实现，不依赖 ASE/CP2K） | 按论文公式自写的 `cp2kbuild/idpp.py`：两端只差 H 从 +x 到 −x（线性插值会把 H 正好放在 O 上）→ 5 个镜像最小原子对距离 > 0.75 Å 且端点不变；弯折水分子转 90° → 原子对距离误差比线性插值小一半以上；`--images 2` 原样返回端点；原子顺序/元素不同报 ValueError；`cp2kbuild idpp` 写出 4 个文件并打印路径；GUI 按钮（打桩 QInputDialog/QMessageBox）生成 5 个镜像、填回列表、总镜像数归 0，预览与 CLI 逐字节相同 | 全部通过 |
 | SCF 路线的联动界面 | OT/对角化两块按实际路线显示或隐藏；`ADDED_MOS`、`&MIXING`、`ENERGY_GAP`、`SAFE_DIIS`、`STEPSIZE` 的灰显条件逐条断言（换预条件子/最小化器/线搜索就跟着变）；下拉框里的取值逐个对照手册枚举，多一个就报错 | 全部通过 |
 | Poisson × 周期性 | 11 组「求解器 × 周期性」的判定（`PERIODIC`/`MT`/`MULTIPOLE`/`ANALYTIC`/`WAVELET` 各自的适用范围，依据手册里每个取值的说明）；界面下拉框在每种周期性下都只提供允许的求解器（4 种周期性逐个断言）；不写求解器时不管（CP2K 默认 PERIODIC，官方语料里 238 个输入就这么写） | 全部通过 |
 | 中文对照层 | 112 条中文说明指向的手册位置全部真实存在；6 组中文查询都能命中预期关键字；术语能从英文原文中抽出 | 全部通过 |

@@ -2114,6 +2114,113 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         failures += 1
         print("  FAIL NEB 自动插值的输入没写对")
 
+    # ---- IDPP：按论文自己实现的初始路径插值（不依赖 ASE/CP2K 的 IDPP） ------ #
+    import contextlib
+    import io
+    import math
+    import tempfile
+
+    from cp2kbuild.idpp import interpolate as idpp_interpolate
+    from cp2kbuild.structures import Atom, Structure
+
+    def _idpp_pair_distances(struct):
+        pos = [list(atom.position) for atom in struct.atoms]
+        out = []
+        for i in range(len(pos)):
+            for j in range(i + 1, len(pos)):
+                out.append(math.sqrt(sum((pos[j][c] - pos[i][c]) ** 2
+                                         for c in range(3))))
+        return out
+
+    # 两端只差一个 H 从 +x 走到 -x：线性插值会把 H 正好放在 O 上（距离 0）
+    swap_start = Structure([Atom("O", 0.0, 0.0, 0.0), Atom("H", 1.0, 0.0, 0.0)])
+    swap_end = Structure([Atom("O", 0.0, 0.0, 0.0), Atom("H", -1.0, 0.0, 0.0)])
+    idpp = idpp_interpolate(swap_start, swap_end, 5, max_steps=200)
+    closest = min(min(_idpp_pair_distances(image)) for image in idpp.images)
+    if (len(idpp.images) == 5
+            and [list(a.position) for a in idpp.images[0].atoms]
+            == [list(a.position) for a in swap_start.atoms]
+            and [list(a.position) for a in idpp.images[-1].atoms]
+            == [list(a.position) for a in swap_end.atoms]
+            and closest > 0.75):
+        print("  ok   IDPP 把线性插值里重合的原子分开（端点不变，5 个镜像，"
+              f"最小原子对距离 {closest:.2f} Å，{idpp.steps} 步）")
+    else:
+        failures += 1
+        print(f"  FAIL IDPP 没把重合的原子分开：min d = {closest:.3f}")
+
+    # 弯折水分子绕 z 轴转 90°：线性插值会把键压短，IDPP 的目标距离是两端
+    # 距离的线性插值，所以原子对距离误差应当明显小于线性插值的误差
+    water_pts = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (-0.24, 0.97, 0.0)]
+
+    def _water_at(rotate: bool):
+        atoms = []
+        for symbol, (x, y, z) in zip("OHH", water_pts):
+            atoms.append(Atom(symbol, -y if rotate else x, x if rotate else y, z))
+        return Structure(atoms)
+
+    idpp_start, idpp_end = _water_at(False), _water_at(True)
+    idpp = idpp_interpolate(idpp_start, idpp_end, 5)
+    d0 = _idpp_pair_distances(idpp_start)
+    d1 = _idpp_pair_distances(idpp_end)
+    worst_idpp = worst_linear = 0.0
+    for k in range(1, 4):
+        t = k / 4
+        target = [a + t * (b - a) for a, b in zip(d0, d1)]
+        linear = Structure([
+            Atom(atom.symbol,
+                 atom.position[0] + t * (other.position[0] - atom.position[0]),
+                 atom.position[1] + t * (other.position[1] - atom.position[1]),
+                 atom.position[2] + t * (other.position[2] - atom.position[2]))
+            for atom, other in zip(idpp_start.atoms, idpp_end.atoms)])
+        for got, want in zip(_idpp_pair_distances(linear), target):
+            worst_linear = max(worst_linear, abs(got - want))
+        for got, want in zip(_idpp_pair_distances(idpp.images[k]), target):
+            worst_idpp = max(worst_idpp, abs(got - want))
+    if worst_idpp < 0.5 * worst_linear:
+        print("  ok   IDPP 的原子对距离误差比线性插值小一半以上"
+              f"（{worst_idpp:.3f} Å 对 {worst_linear:.3f} Å）")
+    else:
+        failures += 1
+        print(f"  FAIL IDPP 没改进目标距离：{worst_idpp:.3f} vs {worst_linear:.3f}")
+
+    two = idpp_interpolate(idpp_start, idpp_end, 2)
+    if (len(two.images) == 2 and [list(a.position) for a in two.images[0].atoms]
+            == [list(a.position) for a in idpp_start.atoms]):
+        print("  ok   IDPP --images 2 直接返回端点副本")
+    else:
+        failures += 1
+        print("  FAIL IDPP images=2 不对")
+
+    try:
+        idpp_interpolate(
+            Structure([Atom("O", 0, 0, 0), Atom("H", 1, 0, 0)]),
+            Structure([Atom("H", 0, 0, 0), Atom("O", 1, 0, 0)]), 3)
+        print("  FAIL 原子顺序不同时 IDPP 没报错")
+        failures += 1
+    except ValueError as exc:
+        print(f"  ok   IDPP 抓到原子顺序/元素不同：{exc}")
+
+    with tempfile.TemporaryDirectory() as td:
+        start_path = Path(td) / "react.xyz"
+        end_path = Path(td) / "prod.xyz"
+        start_path.write_text(swap_start.to_xyz(), encoding="utf-8")
+        end_path.write_text(swap_end.to_xyz(), encoding="utf-8")
+        from cp2kbuild import cli as cli_module
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer), \
+                contextlib.redirect_stderr(io.StringIO()):
+            rc = cli_module.main(["idpp", str(start_path), str(end_path),
+                                  "--images", "4"])
+        written = sorted(Path(td).glob("react_idpp-*.xyz"))
+        if (rc == 0 and len(written) == 4
+                and len(written[0].read_text(encoding="utf-8").splitlines()) == 4
+                and buffer.getvalue().count("\n") == 4):
+            print("  ok   命令行 cp2kbuild idpp 写出 4 个镜像（含两端）并把路径打印出来")
+        else:
+            failures += 1
+            print(f"  FAIL 命令行 idpp 没写对：rc={rc} 文件={[p.name for p in written]}")
+
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,
                   magnetization={"O": 2.0}, scf="DIAGONALIZATION",
