@@ -5429,8 +5429,13 @@ class GenerateTab(QWidget):
             from .idpp import interpolate
             from .structures import read_structure
 
+            cell_text = self.w_cell.text().strip()
+            cell = parse_cell_text(cell_text) if cell_text else None
+            if cell is None:
+                cell = getattr(getattr(self, "structure", None), "cell", None)
             result = interpolate(read_structure(str(start)),
-                                 read_structure(str(end)), images)
+                                 read_structure(str(end)), images,
+                                 cell=cell)
             for path, image in zip(targets, result.images):
                 write_text_lf(path, image.to_xyz())
         except Exception as exc:  # noqa: BLE001 - show the reason, do not crash
@@ -5450,12 +5455,25 @@ class GenerateTab(QWidget):
         self.w_neb_replicas.setValue(0)
         self.schedule()
         worst = max(result.max_forces) if result.max_forces else 0.0
-        QMessageBox.information(
-            self, "IDPP 插值",
+        notes = []
+        if any(shift != (0, 0, 0) for shift in result.shifts):
+            moved = sum(1 for shift in result.shifts if shift != (0, 0, 0))
+            notes.append(f"端点里有 {moved} 个原子处在另一个周期像，已按晶胞展开成"
+                         "和反应物同一个周期像")
+        if result.max_pair_change > 5.0:
+            notes.append(f"⚠ 两端原子对距离最大变化 {result.max_pair_change:.1f} Å："
+                         "检查两端原子顺序是否一致、坐标是否在同一周期像")
+        if result.max_forces and max(result.max_forces) > 0.05:
+            notes.append(f"⚠ 有些镜像 IDPP 没收敛（最大残余力 "
+                         f"{max(result.max_forces):.3g}）")
+        message = (
             f"已生成 {len(targets)} 个镜像并填入「镜像文件」"
             f"（{start.name} → {end.name}，写到 {out_dir}，"
             f"最大残余 IDPP 力 {worst:.3g}）。\n"
             "这只是 NEB 的初始猜测；总镜像数已设回「= 镜像文件数」。")
+        if notes:
+            message += "\n" + "\n".join(notes)
+        QMessageBox.information(self, "IDPP 插值", message)
 
     def _copy_replicas_beside(self, out_name: str) -> bool:
         """Copy the NEB image files next to the input file being saved.

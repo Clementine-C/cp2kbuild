@@ -137,6 +137,15 @@ def build_parser() -> argparse.ArgumentParser:
                            "to START)")
     idpp.add_argument("--prefix", default=None, metavar="NAME",
                       help="file name prefix (default: the --project name)")
+    idpp.add_argument("--cell", default=None,
+                      metavar="A,B,C[,ALPHA,BETA,GAMMA]",
+                      help="simulation cell (angstrom / degrees).  With a cell, every "
+                           "atom of END is first moved into the periodic image nearest "
+                           "to START (unwrapped): a product atom wrapped across the box "
+                           "would otherwise look about one cell away to the distance "
+                           "targets and the intermediate images would be nonsense. "
+                           "Default: the cell stored in START/END, if the file carries "
+                           "one (extxyz / cif / pdb)")
     idpp.add_argument("--project", default="cp2k", metavar="NAME",
                       help="file name prefix, same as PROJECT_NAME in the NEB "
                            "input (default: cp2k); <prefix>-01.xyz ...")
@@ -2125,7 +2134,8 @@ def cmd_idpp(args) -> int:
         raise ValueError("--images 至少是 2（含两端）")
     start = read_structure(args.start)
     end = read_structure(args.end)
-    result = interpolate(start, end, args.images,
+    cell = parse_cell_text(args.cell) if args.cell else (start.cell or end.cell)
+    result = interpolate(start, end, args.images, cell=cell,
                          max_steps=args.steps, fmax=args.fmax)
     start_path = Path(args.start)
     out_dir = Path(args.out_dir) if args.out_dir else start_path.parent
@@ -2144,6 +2154,20 @@ def cmd_idpp(args) -> int:
           f"(largest residual pair force {worst:.3g}); list them in path order "
           "in the NEB &REPLICA blocks (the GUI's image list or --replica)",
           file=sys.stderr)
+    if any(shift != (0, 0, 0) for shift in result.shifts):
+        moved = sum(1 for shift in result.shifts if shift != (0, 0, 0))
+        print(f"note: {moved} atom(s) of END sat in another periodic image and were "
+              "unwrapped to match START (cell used)", file=sys.stderr)
+    if result.max_pair_change > 5.0:
+        print(f"warning: the endpoints differ by up to {result.max_pair_change:.2f} A "
+              "in atom-pair distances - check that the atom order is the same and "
+              "that the coordinates are in one consistent (unwrapped) frame"
+              + ("" if cell is not None else "; pass --cell to unwrap periodic images"),
+              file=sys.stderr)
+    if result.max_forces and max(result.max_forces) > args.fmax:
+        print(f"warning: the IDPP relaxation did not converge for some images "
+              f"(largest residual pair force {max(result.max_forces):.3g} > "
+              f"fmax {args.fmax}); raise --steps or --fmax", file=sys.stderr)
     return 0
 
 

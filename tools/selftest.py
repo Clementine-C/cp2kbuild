@@ -2269,6 +2269,49 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
             print(f"  FAIL 命令行 idpp 没写对：rc={rc} 文件={[p.name for p in written]}"
                   f" 默认前缀={default_names}")
 
+    # ---- IDPP：周期体系按晶胞展开（换个周期像 = 同一个结构） -------------- #
+    from cp2kbuild.structures import Cell as _IdppCell
+
+    _cell = _IdppCell.orthorhombic(10.0, 10.0, 10.0)
+    _react = Structure([Atom("O", 0.0, 0.0, 0.0), Atom("H", 1.0, 0.0, 0.0)])
+    _wrapped = Structure([Atom("O", 0.0, 0.0, 0.0), Atom("H", -9.0, 0.0, 0.0)])
+    _unwrapped = idpp_interpolate(_react, _wrapped, 5, cell=_cell)
+    if (all(abs(image.atoms[1].x - 1.0) < 1e-6 for image in _unwrapped.images)
+            and _unwrapped.max_pair_change < 1e-6
+            and _unwrapped.shifts == [(0, 0, 0), (-1, 0, 0)]):
+        print("  ok   IDPP 给晶胞时把产物里跨边界的原子（−9 Å）展开到反应物的"
+              "同一个周期像（1 Å），距离变化 10 Å → 0")
+    else:
+        failures += 1
+        print(f"  FAIL IDPP 周期展开不对：{_unwrapped.shifts} "
+              f"{_unwrapped.max_pair_change}")
+    _raw = idpp_interpolate(_react, _wrapped, 2)
+    if _raw.max_pair_change > 5.0 and not _raw.shifts:
+        print("  ok   不给晶胞就不展开，但把「两端距离差 10 Å」报出来（max_pair_change）")
+    else:
+        failures += 1
+        print(f"  FAIL IDPP 没报告大跳变：{_raw.max_pair_change} {_raw.shifts}")
+
+    with tempfile.TemporaryDirectory() as td:
+        _p1 = Path(td) / "r.xyz"
+        _p2 = Path(td) / "p.xyz"
+        _p1.write_text(_react.to_xyz(), encoding="utf-8")
+        _p2.write_text(_wrapped.to_xyz(), encoding="utf-8")
+        from cp2kbuild import cli as cli_module
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            rc = cli_module.main(["idpp", str(_p1), str(_p2), "--images", "3",
+                                  "--out-dir", td, "--project", "wrap",
+                                  "--cell", "10,10,10"])
+        _img = Path(td) / "wrap-02.xyz"
+        _hx = (float(_img.read_text(encoding="utf-8").splitlines()[3].split()[1])
+               if _img.is_file() else float("nan"))
+        if rc == 0 and abs(_hx - 1.0) < 1e-6:
+            print("  ok   命令行 idpp --cell 10,10,10：跨边界的产物原子展开成 1 Å")
+        else:
+            failures += 1
+            print(f"  FAIL 命令行 idpp --cell 没展开：rc={rc} H.x={_hx}")
+
     # ---- 保存时镜像跟着走：copy_replicas / 裸文件名 / new --out 复制 -------- #
     from cp2kbuild.replicas import copy_replicas, find_replica_conflicts
 

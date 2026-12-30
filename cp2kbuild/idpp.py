@@ -49,6 +49,11 @@ class IdppResult:
     max_forces: list[float] = field(default_factory=list)
     #: FIRE iterations used for each interior image
     steps: list[int] = field(default_factory=list)
+    #: lattice shifts (na, nb, nc) applied to the atoms of END to bring them
+    #: into the periodic image nearest to START; empty when no cell was given
+    shifts: list[tuple[int, int, int]] = field(default_factory=list)
+    #: largest change of an atom-pair distance between the (unwrapped) endpoints
+    max_pair_change: float = 0.0
 
 
 def _pairs(x: list[list[float]]):
@@ -181,7 +186,7 @@ def _relax(positions: list[list[float]], target: list[float], *,
     return x, energy, max_force, steps
 
 
-def interpolate(start: Structure, end: Structure, images: int, *,
+def interpolate(start: Structure, end: Structure, images: int, *, cell=None,
                 max_steps: int = 300, fmax: float = 0.05) -> IdppResult:
     """Interpolate ``images - 2`` interior images between the two endpoints.
 
@@ -190,6 +195,15 @@ def interpolate(start: Structure, end: Structure, images: int, *,
     ``&CELL`` for the whole band).  ``images`` counts the endpoints, so it
     must be >= 2.  Returns the endpoint copies plus the relaxed interior
     images, in path order.
+
+    ``cell`` (a :class:`~cp2kbuild.structures.Cell`, or None) makes the
+    interpolation periodic-aware: every atom of END first moves into the
+    periodic image nearest to its position in START.  CP2K's fixed-cell NEB
+    wants the images in one consistent, unwrapped frame, and the plain
+    Cartesian distance matrix cannot otherwise tell a wrapped atom from one
+    that really jumped a lattice vector: a product atom wrapped across the box
+    would look ~one cell away, the IDPP targets would be interpolated between
+    e.g. 1.4 and 11 A, and the intermediate images would be nonsense.
     """
     try:
         count = int(images)
@@ -208,8 +222,20 @@ def interpolate(start: Structure, end: Structure, images: int, *,
                 "IDPP 需要两端原子顺序一致")
     x0 = [list(atom.position) for atom in start.atoms]
     x1 = [list(atom.position) for atom in end.atoms]
+    shifts: list[tuple[int, int, int]] = []
+    if cell is not None:
+        for i in range(len(x0)):
+            diff = [x1[i][k] - x0[i][k] for k in range(3)]
+            take = tuple(int(round(value))
+                         for value in cell.to_fractional(diff))
+            if take != (0, 0, 0):
+                shift = cell.to_cartesian(take)
+                x1[i] = [x1[i][k] - shift[k] for k in range(3)]
+            shifts.append(take)
     d0 = _distances(x0)
     d1 = _distances(x1)
+    max_pair_change = (max(abs(b - a) for a, b in zip(d0, d1))
+                       if d0 else 0.0)
 
     def structure(x, number):
         atoms = [Atom(atom.symbol, pos[0], pos[1], pos[2], atom.label)
@@ -220,7 +246,8 @@ def interpolate(start: Structure, end: Structure, images: int, *,
                      "interpolated and relaxed on the IDPP surface "
                      "(Smidstrup et al., JCP 140, 214106 (2014))"))
 
-    result = IdppResult(images=[structure(x0, 1)])
+    result = IdppResult(images=[structure(x0, 1)], shifts=shifts,
+                        max_pair_change=max_pair_change)
     for k in range(1, count - 1):
         t = k / (count - 1)
         target = [a + t * (b - a) for a, b in zip(d0, d1)]
