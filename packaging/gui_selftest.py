@@ -3669,6 +3669,7 @@ def main() -> int:
                             encoding="utf-8")
         product.write_text("3\nwater rotated\nO 0 0 0\nH 0 1 0\nH -0.97 -0.24 0\n",
                            encoding="utf-8")
+        generate.w_out.clear()
         generate.load_from_path(WATER)
         set_task("neb")
         generate.w_replicas.clear()
@@ -3716,6 +3717,52 @@ def main() -> int:
                 ["new", "--task", "neb", "--structure", WATER, "--vacuum", "12"]
                 + [arg for p in expected for arg in ("--replica", p)]
                 + ["--stdout"])
+
+        # 保存 .inp：镜像一起进目标文件夹，输入里只写文件名
+        saved_dir = _idpp_dir / "job"
+        saved_dir.mkdir()
+        saved_inp = saved_dir / "neb.inp"
+        real_dialog = gui_module.QFileDialog.getSaveFileName
+        real_info = gui_module.QMessageBox.information
+        real_warn = gui_module.QMessageBox.warning
+        real_quest = gui_module.QMessageBox.question
+        gui_module.QFileDialog.getSaveFileName = staticmethod(
+            lambda *a, **k: (str(saved_inp), "CP2K 输入 (*.inp)"))
+        gui_module.QMessageBox.information = staticmethod(
+            lambda *a, **k: gui_module.QMessageBox.Ok)
+        gui_module.QMessageBox.warning = staticmethod(
+            lambda *a, **k: gui_module.QMessageBox.Ok)
+        gui_module.QMessageBox.question = staticmethod(
+            lambda *a, **k: gui_module.QMessageBox.Yes)
+        try:
+            generate.save()
+        finally:
+            gui_module.QFileDialog.getSaveFileName = real_dialog
+            gui_module.QMessageBox.information = real_info
+            gui_module.QMessageBox.warning = real_warn
+            gui_module.QMessageBox.question = real_quest
+        pump(300)
+        saved_images = sorted(p.name for p in saved_dir.glob("*.xyz"))
+        saved_text = (saved_inp.read_text(encoding="utf-8")
+                      if saved_inp.is_file() else "")
+        check(saved_inp.is_file()
+              and saved_images == [f"react_idpp-{n:02d}.xyz" for n in range(1, 6)],
+              f"保存 .inp 时 5 个镜像一起复制进目标文件夹（{saved_images}）")
+        check("COORD_FILE_NAME react_idpp-01.xyz" in saved_text
+              and "COORD_FILE_NAME react_idpp-05.xyz" in saved_text
+              and str(_idpp_dir) not in saved_text,
+              "保存后的输入里 COORD_FILE_NAME 只写文件名（与 .inp 同目录）")
+        check("NUMBER_OF_REPLICA 5" in saved_text
+              and sum(1 for line in saved_text.splitlines()
+                      if line.strip() == "&REPLICA") == 5,
+              "保存的输入仍是 5 个 &REPLICA / NUMBER_OF_REPLICA 5")
+        saved_list = [generate.w_replicas.item(i).text()
+                      for i in range(generate.w_replicas.count())]
+        check(saved_list == [str(saved_dir / f"react_idpp-{n:02d}.xyz")
+                             for n in range(1, 6)],
+              "保存后镜像列表换成目标文件夹里的路径")
+        generate.w_out.clear()
+        generate.refresh()
 
     # ------------------------------------------------------------------ #
     # the preview must refresh on its own: nobody calls refresh() here, the

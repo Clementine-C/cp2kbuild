@@ -2221,6 +2221,112 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
             failures += 1
             print(f"  FAIL 命令行 idpp 没写对：rc={rc} 文件={[p.name for p in written]}")
 
+    # ---- 保存时镜像跟着走：copy_replicas / 裸文件名 / new --out 复制 -------- #
+    from cp2kbuild.replicas import copy_replicas, find_replica_conflicts
+
+    with tempfile.TemporaryDirectory() as td:
+        base = Path(td)
+        src1, src2 = base / "src1", base / "src2"
+        src1.mkdir()
+        src2.mkdir()
+        react = src1 / "react.xyz"
+        prod = src2 / "prod.xyz"
+        react.write_text("2\nr\nO 0 0 0\nH 1 0 0\n", encoding="utf-8")
+        prod.write_text("2\np\nO 0 0 0\nH -1 0 0\n", encoding="utf-8")
+        images = base / "images"
+        moved = copy_replicas([str(react), str(prod)], images)
+        if (moved.copied == [str(images / "react.xyz"), str(images / "prod.xyz")]
+                and moved.paths == moved.copied
+                and (images / "react.xyz").read_text(encoding="utf-8")
+                == react.read_text(encoding="utf-8")
+                and not moved.conflicts and not moved.missing):
+            print("  ok   保存时把不在目标目录的镜像复制过去，并返回新路径")
+        else:
+            failures += 1
+            print(f"  FAIL copy_replicas 基础复制：{moved}")
+
+        # 同名但内容不同：不覆盖时算冲突、路径保持原样；覆盖时才写
+        clash = base / "clash"
+        clash.mkdir()
+        (clash / "prod.xyz").write_text("2\nother\nO 0 0 0\nH 9 0 0\n",
+                                        encoding="utf-8")
+        found = find_replica_conflicts([str(react), str(prod)], clash)
+        kept = copy_replicas([str(react), str(prod)], clash)
+        overwritten = copy_replicas([str(react), str(prod)], clash,
+                                    overwrite=True)
+        if (found == [str(clash / "prod.xyz")] and kept.conflicts == found
+                and kept.paths[1] == str(prod)
+                and (clash / "react.xyz").is_file()
+                and overwritten.paths[1] == str(clash / "prod.xyz")
+                and (clash / "prod.xyz").read_text(encoding="utf-8")
+                == prod.read_text(encoding="utf-8")):
+            print("  ok   目标里同名不同内容：默认只报冲突（不覆盖、保留原路径），"
+                  "overwrite=True 才覆盖")
+        else:
+            failures += 1
+            print(f"  FAIL 冲突处理不对：{found} / {kept} / {overwritten}")
+
+        # 内容相同：直接复用；同名不同源：后者改名为 -2；不存在：只报告
+        same = base / "same"
+        same.mkdir()
+        (same / "prod.xyz").write_text(prod.read_text(encoding="utf-8"),
+                                       encoding="utf-8")
+        reused = copy_replicas([str(prod)], same)
+        other = base / "other"
+        other.mkdir()
+        react2 = other / "react.xyz"
+        react2.write_text("2\nr2\nO 0 0 0\nH 2 0 0\n", encoding="utf-8")
+        doubled = copy_replicas([str(react), str(react2)], same)
+        missing = copy_replicas(["nope.xyz"], same)
+        if (reused.copied == [] and reused.paths == [str(same / "prod.xyz")]
+                and doubled.paths == [str(same / "react.xyz"),
+                                      str(same / "react-2.xyz")]
+                and (same / "react-2.xyz").read_text(encoding="utf-8")
+                == react2.read_text(encoding="utf-8")
+                and missing.missing == ["nope.xyz"]
+                and missing.paths == ["nope.xyz"]):
+            print("  ok   内容相同的镜像复用、同名不同源改名 -2、缺失的文件只报告")
+        else:
+            failures += 1
+            print(f"  FAIL 复用/改名/缺失：{reused} {doubled} {missing}")
+
+        # 和 .inp 同目录的镜像在 band_section 里写文件名，其他写原路径
+        outdir = base / "job"
+        outdir.mkdir()
+        bare = render_document(
+            build(Spec(task="neb", structure=silicon, replicas=4,
+                       replica_files=[str(outdir / "react.xyz"), str(prod)],
+                       output_dir=str(outdir)), index).sections,
+            title="t", notes=[])
+        if ("COORD_FILE_NAME react.xyz" in bare
+                and f"COORD_FILE_NAME {prod.as_posix()}" in bare):
+            print("  ok   NEB 输入：输入目录里的镜像写裸文件名，其他镜像保留路径")
+        else:
+            failures += 1
+            print("  FAIL 镜像路径写法不对")
+
+        job = base / "job2"
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            rc = cli_module.main([
+                "new", "--task", "neb",
+                "--structure", str(ROOT / "examples" / "water.xyz"),
+                "--vacuum", "12",
+                "--replica", str(react), "--replica", str(prod),
+                "--replicas", "4", "--out", str(job / "neb.inp"),
+                "--quiet"])
+        inbox = ((job / "neb.inp").read_text(encoding="utf-8")
+                 if (job / "neb.inp").is_file() else "")
+        if (rc == 0 and (job / "react.xyz").is_file()
+                and (job / "prod.xyz").is_file()
+                and "COORD_FILE_NAME react.xyz" in inbox
+                and "COORD_FILE_NAME prod.xyz" in inbox):
+            print("  ok   命令行 new --out：镜像复制到 .inp 目录，输入里写文件名")
+        else:
+            failures += 1
+            names = ([p.name for p in job.glob("*")] if job.is_dir() else "缺少目录")
+            print(f"  FAIL new --out 没复制镜像：rc={rc} 目录={names}")
+
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,
                   magnetization={"O": 2.0}, scf="DIAGONALIZATION",

@@ -5386,6 +5386,11 @@ class GenerateTab(QWidget):
         if not ok:
             return
         out_dir = start.parent
+        typed_out = self.w_out.text().strip()
+        if typed_out:
+            # the input goes into the directory of 「输出文件」; the image files
+            # belong there, not next to the reactant
+            out_dir = Path(typed_out).parent
         prefix = f"{start.stem}_idpp"
         width = max(2, len(str(images)))
         targets = [out_dir / f"{prefix}-{n:0{width}d}.xyz"
@@ -5423,8 +5428,51 @@ class GenerateTab(QWidget):
         QMessageBox.information(
             self, "IDPP 插值",
             f"已生成 {len(targets)} 个镜像并填入「镜像文件」"
-            f"（{start.name} → {end.name}，最大残余 IDPP 力 {worst:.3g}）。\n"
+            f"（{start.name} → {end.name}，写到 {out_dir}，"
+            f"最大残余 IDPP 力 {worst:.3g}）。\n"
             "这只是 NEB 的初始猜测；总镜像数已设回「= 镜像文件数」。")
+
+    def _copy_replicas_beside(self, out_name: str) -> bool:
+        """Copy the NEB image files next to the input file being saved.
+
+        A NEB job is the input **plus** its ``&REPLICA`` files, so the folder
+        that is copied to the cluster has to contain both.  The IDPP button
+        writes the images into whatever 「输出文件」 says - and the save dialog
+        may still pick another directory, so every existing image that is not
+        there yet is copied into the input's directory and the list is
+        updated to the copies (band_section then writes bare names for files
+        next to the input).  Returns False when the user would not overwrite a
+        same-named file with different content.
+        """
+        if self.task_combo.currentData() != "neb":
+            return True
+        files = [self.w_replicas.item(i).text()
+                 for i in range(self.w_replicas.count())]
+        if not files:
+            return True
+        from .replicas import copy_replicas, find_replica_conflicts
+
+        target = Path(out_name).parent
+        conflicts = find_replica_conflicts(files, target)
+        if conflicts:
+            names = "、".join(Path(item).name for item in conflicts)
+            answer = QMessageBox.question(
+                self, "镜像文件",
+                f"{target} 里已经有同名但内容不同的文件：{names}。\n覆盖吗？"
+                "（选「否」会取消保存，换一个保存位置或先给镜像改名）")
+            if answer != QMessageBox.Yes:
+                self.status.emit("已取消保存：目标文件夹里有同名的镜像文件")
+                return False
+        result = copy_replicas(files, target, overwrite=bool(conflicts))
+        if result.paths != files:
+            self.w_replicas.clear()
+            for path in result.paths:
+                self.w_replicas.addItem(path)
+        if result.missing:
+            self.status.emit(
+                "这些镜像文件不存在，输入里保留原路径："
+                + "、".join(result.missing))
+        return True
 
     def _structure_from_own_restart(self, path: str) -> tuple[Any, str, str] | None:
         """A CP2K input without ``&COORD``: fall back to the restart it writes.
@@ -7068,12 +7116,17 @@ class GenerateTab(QWidget):
         if name != self.w_out.text().strip():
             # Where the file goes decides how it is written: with 「文件路径写法
             # =自动」 the classical-file names are shortened relative to the output
-            # directory.  Writing the text generated for the *old* directory would
-            # save a file full of absolute Windows paths while the preview shows
-            # bare names - so regenerate for the chosen target first.
+            # directory, and NEB image files that sit next to the input get
+            # bare names (see band_section).  Writing the text generated for
+            # the *old* directory would save a file full of absolute Windows
+            # paths while the preview shows bare names - so regenerate for the
+            # chosen target first.
             self.w_out.setText(name)
-            if self.index is not None:
-                self.refresh()
+        if not self._copy_replicas_beside(name):
+            return
+        if self.index is not None:
+            # the copied / rewritten image paths changed the replica list
+            self.refresh()
         if not self.text:
             QMessageBox.warning(self, "保存失败",
                                 "换到新目录后重新生成失败了，什么都没写。")

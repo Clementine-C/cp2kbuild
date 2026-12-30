@@ -3114,6 +3114,25 @@ def _motion_print(spec: Spec, periodic: bool) -> Section:
     return print_section
 
 
+def _replica_name(path: str, spec: Spec) -> str:
+    """How an image's COORD_FILE_NAME goes into the input.
+
+    An image that sits in the directory the input is written to is written as
+    a bare name: the input folder is copied to the cluster as one unit (and
+    the GUI/``new --out`` put the image files there), while an absolute
+    ``E:/desktop/...`` path would not exist there.  Any other image keeps the
+    path it was given.
+    """
+    outdir = spec.output_dir
+    if outdir:
+        try:
+            if Path(path).resolve().parent == Path(outdir).resolve():
+                return Path(path).name
+        except OSError:                    # pragma: no cover - odd path
+            pass
+    return _posix(path)
+
+
 def band_section(spec: Spec) -> Section:
     band = Section("BAND", comment="nudged elastic band")
     band_type = spec.band_type.upper()
@@ -3144,7 +3163,7 @@ def band_section(spec: Spec) -> Section:
         for path in spec.replica_files:
             replica = Section("REPLICA")
             # forward slashes keep the file portable between Windows and Linux
-            replica.set("COORD_FILE_NAME", str(path).replace("\\", "/"))
+            replica.set("COORD_FILE_NAME", _replica_name(str(path), spec))
             band.add(replica)
     else:
         band.add(Section("REPLICA", comment=(
