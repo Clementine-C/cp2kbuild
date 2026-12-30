@@ -2567,6 +2567,10 @@ HELP: dict[str, Help] = {
         "**保存 .inp 时**（界面「保存」或命令行 `new --out`）：不在保存目录的"
         "镜像文件会被复制到 .inp 所在目录、列表改成新路径，输入里只写文件名"
         "（同目录）/ 否则保持原路径；同名且内容不同会先问（命令行只警告、不覆盖）。\n"
+        "**`&SUBSYS` 的坐标**：由「结构」或（没给结构时）第一个镜像文件写成 `&COORD`"
+        "——CP2K 的 NEB 也先由 `&SUBSYS`（`&KIND` + 坐标）建 particle set，再读 "
+        "`&REPLICA` 的镜像坐标；`&SUBSYS` 没坐标时 CP2K 在 `topology.F` 直接中止"
+        "\"No atomic coordinates have been found!\"。镜像的原子数/顺序要和它一致。\n"
         "生成输入时可以直接用 examples 里的文件先试通流程。",
         "MOTION/BAND/REPLICA", "COORD_FILE_NAME"),
     "neb_replicas": Help(

@@ -2110,7 +2110,9 @@ class GenerateTab(QWidget):
             holder_layout.addLayout(buttons)
             form_row(form, "replicas", "镜像文件", holder)
             note = QLabel("按顺序给出 5 个以上镜像（反应物→产物）。NEB 需要晶胞，"
-                          "请在上面填「真空层」或「晶胞」。总镜像数 > 镜像文件数时，"
+                          "请在上面填「真空层」或「晶胞」；&SUBSYS 的 &COORD 由"
+                          "「结构」生成（没填结构时取第一个镜像），CP2K 的 NEB 也"
+                          "要先有它。总镜像数 > 镜像文件数时，"
                           "CP2K 会把缺少的中间镜像用线性二分（相邻镜像取平均）"
                           "自动插值补上；IDPP 插值只在 CP2K trunk，2026.2 没有——"
                           "想在 2026.2 用 IDPP，就放两个端点然后点「IDPP 插值…」，"

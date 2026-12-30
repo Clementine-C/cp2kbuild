@@ -2542,6 +2542,7 @@ NEB 变体：
 这就是 2026.2 的「自动插值」——是**线性插值**，不是 IDPP。IDPP（`&MOTION/&BAND/INTERPOLATION_METHOD LI_IDPP / S_IDPP`）只在 CP2K trunk（2026-11 的 PR #6570/#6612）里有，2026.2 没有这个关键字。
 注意：&REPLICA 段数**多于** NUMBER_OF_REPLICA 时 CP2K 直接中止（`CPASSERT(input_nr_replica <= neb_nr_replica)`）；校验器把这种写发当成 error、把「总镜像数多于文件数」当成正常插值（info）。
 **保存 .inp 时**（界面「保存」或命令行 `new --out`）：不在保存目录的镜像文件会被复制到 .inp 所在目录、列表改成新路径，输入里只写文件名（同目录）/ 否则保持原路径；同名且内容不同会先问（命令行只警告、不覆盖）。
+**`&SUBSYS` 的坐标**：由「结构」或（没给结构时）第一个镜像文件写成 `&COORD`——CP2K 的 NEB 也先由 `&SUBSYS`（`&KIND` + 坐标）建 particle set，再读 `&REPLICA` 的镜像坐标；`&SUBSYS` 没坐标时 CP2K 在 `topology.F` 直接中止"No atomic coordinates have been found!"。镜像的原子数/顺序要和它一致。
 生成输入时可以直接用 examples 里的文件先试通流程。
 
 手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/MOTION/BAND/REPLICA.html#CP2K_INPUT.MOTION.BAND.REPLICA.COORD_FILE_NAME>

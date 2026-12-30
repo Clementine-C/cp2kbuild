@@ -2114,6 +2114,39 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         failures += 1
         print("  FAIL NEB 自动插值的输入没写对")
 
+    # ---- NEB 的 &SUBSYS 也要坐标：CP2K 先由 SUBSYS 建 particle set，再读 &REPLICA - #
+    from cp2kbuild.parser import parse_input as _parse_neb
+
+    neb_parsed = _parse_neb(neb_interp)
+    neb_diags = Validator(None, index).run(neb_parsed.sections, neb_parsed.directives)
+    neb_coord_errors = [d for d in neb_diags
+                        if d.code in ("no-coordinates", "no-cell-no-coord")]
+    if ("&COORD" in neb_interp and "Si 0.0 0.0 0.0" in neb_interp
+            and not neb_coord_errors):
+        print("  ok   NEB 输入的 &SUBSYS 里有 &COORD（CP2K 先建粒子再读 &REPLICA，"
+              "否则 topology.F:664 直接中止）")
+    else:
+        failures += 1
+        print(f"  FAIL NEB 输入没有 &SUBSYS &COORD：{neb_coord_errors}")
+
+    nonperiodic = (
+        "&GLOBAL\n RUN_TYPE ENERGY\n&END GLOBAL\n"
+        "&FORCE_EVAL\n METHOD QUICKSTEP\n &DFT\n  BASIS_SET_FILE_NAME x\n"
+        "  POTENTIAL_FILE_NAME y\n &END DFT\n &SUBSYS\n  &CELL\n"
+        "   ABC 20 20 20\n   PERIODIC NONE\n  &END CELL\n"
+        " &END SUBSYS\n&END FORCE_EVAL")
+    parsed_nonperiodic = _parse_neb(nonperiodic)
+    nonperiodic_levels = [
+        d.level for d in Validator(None, index).run(
+            parsed_nonperiodic.sections, parsed_nonperiodic.directives)
+        if d.code == "no-coordinates"]
+    if nonperiodic_levels == ["error"]:
+        print("  ok   PERIODIC NONE 的盒子没有坐标 → 同样报 error"
+              "（CP2K 的 topology.F 不看周期性）")
+    else:
+        failures += 1
+        print(f"  FAIL PERIODIC NONE 没坐标没报 error：{nonperiodic_levels}")
+
     # ---- IDPP：按论文自己实现的初始路径插值（不依赖 ASE/CP2K 的 IDPP） ------ #
     import contextlib
     import io

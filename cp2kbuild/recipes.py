@@ -1722,7 +1722,12 @@ def subsys_section(spec: Spec, setup: Setup, structure: Structure | None,
         cell = cell_section(structure, comment="simulation cell")
     if cell is not None:
         subsys.add(cell)
-    if structure is not None and include_coords and spec.task != "neb":
+    if structure is not None and include_coords:
+        # NEB included: CP2K builds the particle set from &SUBSYS (KIND + the
+        # atomic coordinates) and only then reads the &REPLICA images into it -
+        # an NEB input without &COORD / COORD_FILE_NAME stops in topology.F with
+        # "No atomic coordinates have been found!" (its own regtests all carry
+        # the first geometry in &SUBSYS).  It also needs &CELL from here.
         subsys.add(coord_section(structure, scaled=spec.scaled_coords,
                              comment=("atomic coordinates [fractional]"
                                       if spec.scaled_coords
@@ -2098,8 +2103,8 @@ def fist_subsys_section(spec: Spec, structure: Structure | None,
     # one the atoms are inlined - the shape CP2K's own restart files use.
     if route.conn_file and spec.mm_coord_file:
         return subsys
-    if not route.conn_file and spec.task == "neb":
-        return subsys
+    # NEB does not get coordinates from nowhere either: this &SUBSYS supplies
+    # the particle set (atom count / kinds), the images come on top of it.
     if structure is not None and structure.atoms:
         subsys.add(coord_section(structure, scaled=spec.scaled_coords,
                                  comment="atomic coordinates [angstrom]",

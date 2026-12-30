@@ -1338,26 +1338,30 @@ class Validator:
                           "&CELL 里没有任何几何信息（ABC、A/B/C 或 &CELL_REF）",
                           path="CP2K_INPUT/FORCE_EVAL/SUBSYS/CELL",
                           hint="CP2K 会退回它默认的 1 Å 立方体")
-            if periodic not in ("NONE", "0"):
-                # ``COORD_FILE`` is the manual's alias of ``COORD_FILE_NAME`` and
-                # CP2K's own FIST regtests write the short one (46 inputs in the
-                # corpus) - missing it here would report those as coordinate-less.
-                topo = _coord_file_of(topology)
-                if not has_coord and topo is None:
-                    # **No** coordinates at all is an error: CP2K aborts right there
-                    # ("No atomic coordinates have been found!" - topology.F, after
-                    # coordinate_control has tried every source).  Only an
-                    # @INCLUDE/@FFTYPE can still supply them behind our back, and
-                    # then it stays a note.
-                    self._add("info" if self._included() else "error", "no-coordinates",
-                              "&SUBSYS 里既没有 &COORD（或它是空的）也没有 "
-                              "&TOPOLOGY/COORD_FILE_NAME：原子从哪来？"
-                              + ("（输入里有 @INCLUDE/@FFTYPE：坐标可能写在被包含的文件里，"
-                                 "这里只做静态检查）" if self._included() else
-                                 "CP2K 会直接中止："
-                                 "\"No atomic coordinates have been found!\""
-                                 "（topology.F 的 coordinate_control 试完所有来源之后）"),
-                              path="CP2K_INPUT/FORCE_EVAL/SUBSYS")
+            # ``COORD_FILE`` is the manual's alias of ``COORD_FILE_NAME`` and
+            # CP2K's own FIST regtests write the short one (46 inputs in the
+            # corpus) - missing it here would report those as coordinate-less.
+            # The check does not depend on the periodicity: CP2K's
+            # coordinate_control (topology.F) aborts with "No atomic coordinates
+            # have been found!" for a PERIODIC NONE box just the same, and a
+            # RUN_TYPE BAND input needs &SUBSYS atoms too before &REPLICA images
+            # are read into the particle set.
+            topo = _coord_file_of(topology)
+            if not has_coord and topo is None:
+                # **No** coordinates at all is an error: CP2K aborts right there
+                # ("No atomic coordinates have been found!" - topology.F, after
+                # coordinate_control has tried every source).  Only an
+                # @INCLUDE/@FFTYPE can still supply them behind our back, and
+                # then it stays a note.
+                self._add("info" if self._included() else "error", "no-coordinates",
+                          "&SUBSYS 里既没有 &COORD（或它是空的）也没有 "
+                          "&TOPOLOGY/COORD_FILE_NAME：原子从哪来？"
+                          + ("（输入里有 @INCLUDE/@FFTYPE：坐标可能写在被包含的文件里，"
+                             "这里只做静态检查）" if self._included() else
+                             "CP2K 会直接中止："
+                             "\"No atomic coordinates have been found!\""
+                             "（topology.F 的 coordinate_control 试完所有来源之后）"),
+                          path="CP2K_INPUT/FORCE_EVAL/SUBSYS")
         else:
             if not has_coord:
                 topo = _coord_file_of(topology)
