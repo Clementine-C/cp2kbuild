@@ -1919,8 +1919,8 @@ python -m cp2kbuild keyword --section FORCE_EVAL/DFT/SCF --all
 - **孤立分子**：`--vacuum 12` 会在分子外包一层真空盒，并且**自动加 `&POISSON PERIODIC NONE` + `POISSON_SOLVER MT`**——只设 `&CELL PERIODIC NONE` 而不改 Poisson 求解器，CP2K 会直接报错。原子数 > 200 时自动改用 `WAVELET`。
 - **MD**：`--ensemble {NVE,NVT,NPT_I,NPT_F,NPE_I,NPE_F,LANGEVIN,MSST,ISOKIN}`，`--thermostat {NOSE,CSVR,GLE,AD_LANGEVIN,NONE}`；NOSE/CSVR 自动带 `TIMECON`，GLE 会提示需要自己提供 S/A 矩阵；改变晶胞的系综自动加 `&BAROSTAT`。`--seed` 写进 `&GLOBAL SEED` 保证初速度可复现。
 - **色散**：`--dispersion d3bj` 生成完整的 `&VDW_POTENTIAL / &PAIR_POTENTIAL`，并自动填入与泛函一致的 `REFERENCE_FUNCTIONAL`。
-- **能带**：`&DFT &PRINT &BAND_STRUCTURE` + 按晶格类型自动给出的高对称路径（`cub/fcc/bcc/hex/tet/orc`），坐标用 `UNITS B_VECTOR`；同时给出 SCF 用的 Monkhorst-Pack 网格（默认按 ~20 Å 一个 k 点估算，可用 `--kpoint-grid 1 1 1` 覆盖）。
-- **NEB**：`RUN_TYPE BAND` + `&MOTION &BAND`（`CI-NEB` / `IT-NEB` / `B-NEB` / `D-NEB` / `SM` / `EB`）+ `&REPLICA` 列表 + 收敛判据；没给结构时会从第一个镜像文件推断晶胞和元素，仍无晶胞则明确警告。
+- **能带**：写的是 `RUN_TYPE ENERGY` + `&DFT/&PRINT/&BAND_STRUCTURE` + 按晶格类型自动给出的高对称路径（`cub/fcc/bcc/hex/tet/orc`），坐标用 `UNITS B_VECTOR`；同时给出 SCF 用的 Monkhorst-Pack 网格（默认按 ~20 Å 一个 k 点估算，可用 `--kpoint-grid 1 1 1` 覆盖）。
+- **NEB**：`RUN_TYPE BAND` + `&MOTION &BAND`（`CI-NEB` / `IT-NEB` / `B-NEB` / `D-NEB` / `SM` / `EB`）+ `&REPLICA` 列表 + 收敛判据；没给结构时会从第一个镜像文件推断晶胞和元素，仍无晶胞则明确警告。**CP2K 的 `RUN_TYPE BAND` 指的就是这条 NEB 过渡态搜索，不是能带**（`cp2k_runs.F` 里 `CASE (do_band)` 调的是 `neb`）；界面任务下拉框现在直接写「能带结构（RUN_TYPE ENERGY）」和「过渡态 NEB（RUN_TYPE BAND）」，能带页上也有这句提示。
 - **`&PRINT`**：默认只开必要的输出（力、偶极、轨迹），避免几百 MB 的 cube 文件。周期性体系不出偶极。
 - **`&PRINT` 的段参数是"打印等级"枚举，不是逻辑值**：写 `&FORCES ON`（不是 `&FORCES T`）。
   合法取值只有 `ON / OFF / SILENT / LOW / MEDIUM / HIGH / DEBUG`（`cp_print_key_section_create`

@@ -101,7 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
     add_common(new)
     new.add_argument("--task", default="energy", choices=list(TASKS),
                      help="what to compute (default: energy); 'md' is AIMD "
-                          "(Born-Oppenheimer MD, DFT forces at every step)")
+                          "(Born-Oppenheimer MD, DFT forces at every step); "
+                          "'band' is the band structure (RUN_TYPE ENERGY + "
+                          "&DFT/&PRINT/&BAND_STRUCTURE); 'neb' is the "
+                          "transition-state search (CP2K RUN_TYPE BAND + "
+                          "&MOTION/&BAND)")
     new.add_argument("-o", "--out", default=None,
                      help="output file (default: <structure>.inp; the PROJECT_NAME "
                           "inside it is a separate thing and defaults to cp2k)")

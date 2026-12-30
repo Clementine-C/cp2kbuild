@@ -82,9 +82,9 @@ TASK_LABELS = {
     "cell_opt": "晶胞优化 CELL_OPT",
     "md": "分子动力学 MD",
     "freq": "频率/红外 VIBRATIONAL_ANALYSIS",
-    "band": "能带 BAND",
+    "band": "能带结构（RUN_TYPE ENERGY）",
     "pdos": "态密度 PDOS",
-    "neb": "过渡态 NEB",
+    "neb": "过渡态 NEB（RUN_TYPE BAND）",
 }
 
 #: ``FORCE_EVAL METHOD``.  The label changes with the task because "MD" means two
@@ -2042,6 +2042,13 @@ class GenerateTab(QWidget):
             form_row(form, "lattice", "晶格类型", self.w_lattice)
             form_row(form, "kpath", "k 点路径", self.w_kpath)
             form_row(form, "npoints", "路径总点数", self.w_npoints)
+            note = QLabel("能带结构 = 先做普通 SCF（RUN_TYPE ENERGY），再沿 k 路径做"
+                          "非自洽能带（&DFT/&PRINT/&BAND_STRUCTURE）。CP2K 的 "
+                          "RUN_TYPE BAND 不是能带，而是 NEB 过渡态搜索，"
+                          "对应本工具的「过渡态 NEB（RUN_TYPE BAND）」任务。")
+            note.setWordWrap(True)
+            note.setStyleSheet("color:#5d6d7e;")
+            form.addRow(note)
 
         elif task == "pdos":
             self.w_pdos_nlumo = QSpinBox()
