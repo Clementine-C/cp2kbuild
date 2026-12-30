@@ -307,7 +307,7 @@ CP2K 自己的默认是 `BOHR`，但大多数观看器按 Å 理解，所以本�
 • MD：看步数×原子数，几十 ps 的 AIMD 通常是几十万核时量级；
 • 能带结构：必须有周期性晶胞，孤立分子算这个没有意义。它写的是 `RUN_TYPE ENERGY` + `&DFT/&PRINT/&BAND_STRUCTURE`（先做一次普通 SCF，再沿 k 路径非自洽插值）；**CP2K 的 `RUN_TYPE BAND` 不是能带**，
   而是 NEB（nudged elastic band）过渡态搜索，对应下面这个「过渡态 NEB」任务；
-• 态密度：同样要周期性晶胞，`RUN_TYPE ENERGY` + `&DFT/&PRINT/&DOS`；
+• 态密度：同样要周期性晶胞，写的是 `RUN_TYPE ENERGY` + `&DFT/&PRINT/&DOS/&PDOS`（2026.2；2025.1 是 `&DFT/&PRINT/&PDOS`），**PDOS 也不是独立的 RUN_TYPE**，和能带一样是 ENERGY + 打印键；
 • 过渡态 NEB：`RUN_TYPE BAND` + `&MOTION/&BAND`，需要 5 个以上镜像文件，且每个镜像都要有晶胞。
 不确定就从「单点能」开始。
 

@@ -83,7 +83,7 @@ TASK_LABELS = {
     "md": "分子动力学 MD",
     "freq": "频率/红外 VIBRATIONAL_ANALYSIS",
     "band": "能带结构（RUN_TYPE ENERGY）",
-    "pdos": "态密度 PDOS",
+    "pdos": "态密度 PDOS（RUN_TYPE ENERGY）",
     "neb": "过渡态 NEB（RUN_TYPE BAND）",
 }
 

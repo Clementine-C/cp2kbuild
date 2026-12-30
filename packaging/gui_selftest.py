@@ -2906,10 +2906,13 @@ def main() -> int:
         generate.task_combo.findData("band"))
     label_neb = generate.task_combo.itemText(
         generate.task_combo.findData("neb"))
+    label_pdos = generate.task_combo.itemText(
+        generate.task_combo.findData("pdos"))
     check("能带结构" in label_band and "RUN_TYPE ENERGY" in label_band
-          and "过渡态" in label_neb and "RUN_TYPE BAND" in label_neb,
-          f"任务标签写清 RUN_TYPE：能带结构=ENERGY、过渡态 NEB=BAND"
-          f"（{label_band!r} / {label_neb!r}）")
+          and "过渡态" in label_neb and "RUN_TYPE BAND" in label_neb
+          and "态密度" in label_pdos and "RUN_TYPE ENERGY" in label_pdos,
+          f"任务标签写清 RUN_TYPE：能带结构/PDOS=ENERGY、过渡态 NEB=BAND"
+          f"（{label_band!r} / {label_pdos!r} / {label_neb!r}）")
     check(abs(generate.w_timestep.value() - 1.0) < 1e-9,
           "FIST 的时间步默认 1.0 fs（AIMD 是 0.5）")
     # 真实反馈：「选 FIST 时为什么还是会显示当前路线 OT」。那一行摘要**故意**放在
