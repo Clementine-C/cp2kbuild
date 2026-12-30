@@ -2248,6 +2248,28 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
     except ValueError as exc:
         print(f"  ok   未知 IDPP 方法报错：{exc}")
 
+    # 进度 / 取消回调（GUI 的进度条与取消按钮靠它们）
+    from cp2kbuild.idpp import IdppCancelled
+
+    seen: list[float] = []
+    idpp_interpolate(idpp_start, idpp_end, 5, method="S_IDPP",
+                     progress=seen.append)
+    if seen and abs(seen[-1] - 1.0) < 1e-9 and all(
+            a <= b for a, b in zip(seen, seen[1:])):
+        print(f"  ok   S-IDPP 进度回调单调从 0 涨到 1（{len(seen)} 次）")
+    else:
+        failures += 1
+        print(f"  FAIL S-IDPP 进度回调不对：{seen}")
+    for label, kwargs in (("S-IDPP", {"method": "S_IDPP"}),
+                          ("IDPP", {})):
+        try:
+            idpp_interpolate(idpp_start, idpp_end, 5, cancel=lambda: True,
+                             **kwargs)
+            failures += 1
+            print(f"  FAIL {label} 取消回调没停下来")
+        except IdppCancelled:
+            print(f"  ok   {label} 取消回调会抛 IdppCancelled（GUI 取消按钮）")
+
     two = idpp_interpolate(idpp_start, idpp_end, 2)
     if (len(two.images) == 2 and [list(a.position) for a in two.images[0].atoms]
             == [list(a.position) for a in idpp_start.atoms]):

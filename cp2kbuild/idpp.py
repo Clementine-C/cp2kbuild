@@ -45,6 +45,10 @@ from .structures import Atom, Structure
 FORCE_CAP = 1.0
 
 
+class IdppCancelled(Exception):
+    """The ``cancel`` callback of :func:`interpolate` asked to stop."""
+
+
 @dataclass
 class IdppResult:
     """The interpolated band (endpoints included) and the relaxation record."""
@@ -277,7 +281,7 @@ def _band_tangent(prev, cur, nxt, energies, weighted=False):
 
 
 def _relax_band(band, fractions, springs, d0, d1, *, fmax, max_steps,
-                front_indices=None):
+                front_indices=None, cancel=None):
     """Relax an active S-IDPP band (``band[0]``/``band[-1]`` are anchors).
 
     ``fractions[i]`` is the image's position in the final segment and its
@@ -296,6 +300,8 @@ def _relax_band(band, fractions, springs, d0, d1, *, fmax, max_steps,
     converged = False
     iterations = 0
     for iteration in range(max_steps + 1):
+        if cancel is not None and cancel():
+            raise IdppCancelled()
         idpp_forces = []
         for i in range(m):
             energy, forces = _energy_forces(band[i], band_targets[i])
@@ -387,7 +393,8 @@ def _perturb_short_contacts(image, x0, x1, d0, d1):
             pair += 1
 
 
-def _s_idpp(x0, x1, count, d0, d1, *, fmax, max_steps):
+def _s_idpp(x0, x1, count, d0, d1, *, fmax, max_steps, progress=None,
+            cancel=None):
     """Grow the band inward from both endpoints (sequential IDPP).
 
     Returns ``(interior coordinates, energies, max forces, iterations)``.
@@ -410,7 +417,11 @@ def _s_idpp(x0, x1, count, d0, d1, *, fmax, max_steps):
         _perturb_short_contacts(path[count - 2], x0, x1, d0, d1)
         left, right = 1, count - 2
     total_iters = 0
+    if progress is not None:
+        progress(0.0)
     while True:
+        if cancel is not None and cancel():
+            raise IdppCancelled()
         if count == 3:
             band_index = [0, 1, 2]
             left_band = 1
@@ -432,10 +443,14 @@ def _s_idpp(x0, x1, count, d0, d1, *, fmax, max_steps):
             front_indices = (left_band, left_band + 1)
         converged, energies, force_max, iters = _relax_band(
             band, fractions, springs, d0, d1, fmax=fmax,
-            max_steps=max_steps, front_indices=front_indices)
+            max_steps=max_steps, front_indices=front_indices, cancel=cancel)
         total_iters += iters
         for j, k in enumerate(band_index):
             path[k] = band[j]
+        if progress is not None:
+            interior_total = max(1, count - 2)
+            filled = (0 if count == 3 else left + (count - 1 - right))
+            progress(min(1.0, filled / interior_total))
         if complete:
             break
         # grow one image on the front that is closer to converged
@@ -474,12 +489,15 @@ def _s_idpp(x0, x1, count, d0, d1, *, fmax, max_steps):
         energy, forces = _energy_forces(path[k], targets)
         energies_out.append(energy)
         forces_out.append(_max_force(forces))
+    if progress is not None:
+        progress(1.0)
     return interior, energies_out, forces_out, total_iters
 
 
 def interpolate(start: Structure, end: Structure, images: int, *, cell=None,
                 method: str = "LI_IDPP",
-                max_steps: int = 1000, fmax: float = 0.05) -> IdppResult:
+                max_steps: int = 1000, fmax: float = 0.05,
+                progress=None, cancel=None) -> IdppResult:
     """Interpolate ``images - 2`` interior images between the two endpoints.
 
     Both endpoints must have the same atoms in the same order (same symbols);
@@ -543,7 +561,8 @@ def interpolate(start: Structure, end: Structure, images: int, *, cell=None,
     chosen = str(method or "LI_IDPP").upper().replace("-", "_")
     if chosen in ("S_IDPP", "SIDPP", "SEQUENTIAL"):
         interior, band_energies, band_forces, iterations = _s_idpp(
-            x0, x1, count, d0, d1, fmax=fmax, max_steps=max_steps)
+            x0, x1, count, d0, d1, fmax=fmax, max_steps=max_steps,
+            progress=progress, cancel=cancel)
         for j, coords in enumerate(interior):
             result.images.append(structure(coords, j + 2))
         result.images.append(structure(x1, count))
@@ -555,6 +574,8 @@ def interpolate(start: Structure, end: Structure, images: int, *, cell=None,
         raise ValueError(
             f"未知的 IDPP 方法 {method!r}（可选 LI_IDPP / S_IDPP）")
     for k in range(1, count - 1):
+        if cancel is not None and cancel():
+            raise IdppCancelled()
         t = k / (count - 1)
         target = [a + t * (b - a) for a, b in zip(d0, d1)]
         x = [[x0[i][c] + t * (x1[i][c] - x0[i][c]) for c in range(3)]
@@ -565,5 +586,9 @@ def interpolate(start: Structure, end: Structure, images: int, *, cell=None,
         result.energies.append(energy)
         result.max_forces.append(max_force)
         result.steps.append(steps)
+        if progress is not None:
+            progress(k / (count - 1))
     result.images.append(structure(x1, count))
+    if progress is not None:
+        progress(1.0)
     return result

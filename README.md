@@ -1315,7 +1315,9 @@ python -m cp2kbuild new --task neb --project neb --structure react.xyz ^
   或 **`S-IDPP`**（sequential IDPP，相当于 CP2K trunk 的 S-IDPP）：从两端**逐个向内生长**镜像，
   每一轮在 IDPP + 弹簧（NEB 投影力）下松弛当前带，再沿切线方向长下一个；对难走/对称交换
   （两个原子对穿）的路径更稳，但慢得多（要很多轮松弛；72 原子 × 10 镜像实测约 1 分钟，
-  IDPP 不到 1 秒）。两种产物格式完全相同，之后照常填进 `&REPLICA`；
+  IDPP 不到 1 秒）。两种产物格式完全相同，之后照常填进 `&REPLICA`。**界面里两种方法都在
+  后台线程里算**，弹出进度条 +「取消」按钮（S-IDPP 每轮松弛检查取消），窗口不会卡成
+  「未响应」；命令行 `idpp` 是同步的；
 - 两端必须原子数相同、元素相同、顺序一致（会报出第几个原子不同）；
 - `--steps`（默认 1000；IDPP 每个镜像、S-IDPP 每个生长阶段）/`--fmax`（默认 0.05）控制松弛；
   IDPP 40 原子、10 镜像大约几秒；
@@ -2271,7 +2273,7 @@ legacy/           已归档的旧实现（旧的 scan/converge 与它的假扫�
 | 行尾策略 | `new`/`scan`/`*_run.sh`/`*_analyse.sh`/`.ssv`/GUI 保存的文件一律 LF（shell 脚本在 Linux 上必须 LF，CRLF 的 shebang 会直接 `not found`） | 全部 LF |
 | 截断能脚本（真跑） | 用真 `sh`：过 `sh -n`；`cutoff_inputs.sh` 生成每个参数点目录且值换对；假 `mpirun`/`cp2k` 桩跑 `cutoff_run.sh`；`cutoff_analyse.sh` 写出能量随 CUTOFF 变化的 `cutoff_data.ssv`（含每档网格点数、表头保持教程格式）；第 2 步填好 CUTOFF 后一路跑通、没填时拒绝运行；**并逐个目录解析生成的输入，断言第 2 步扫的是 REL_CUTOFF、CUTOFF 保持固定、且没有活着的 `&EXT_RESTART`**（前一条以前没查，漏掉了两行 `sed` 写反的 bug） | 全部通过 |
 | 界面帮助 | 251 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
-| IDPP 初始路径（自己实现，不依赖 ASE/CP2K） | 按论文公式自写的 `cp2kbuild/idpp.py`：两端只差 H 从 +x 到 −x（线性插值会把 H 正好放在 O 上）→ 5 个镜像最小原子对距离 > 0.75 Å 且端点不变；弯折水分子转 90° → 原子对距离误差比线性插值小一半以上；`--images 2` 原样返回端点；原子顺序/元素不同报 ValueError；**S-IDPP**：同一对端点也生成 5 个镜像（对距离误差 0.100 Å 对线性 0.461 Å），未知方法报 ValueError，命令行 `idpp --method S_IDPP` 写出 3 个镜像，GUI「IDPP 方法」选 S-IDPP 生成 3 个镜像；**周期**：给 10 Å 晶胞时把产物里 −9 Å 的 H 展开到 +1 Å（`shifts=[(0,0,0),(-1,0,0)]`，`max_pair_change` 10→0），不给晶胞则不展开但报出 10 Å 的大跳变，`idpp --cell 10,10,10` 写出 1 Å 的镜像；`cp2kbuild idpp` 写出 4 个文件并打印路径（前缀 = `--project`，默认项目名 `cp2k`）；GUI 按钮（打桩 QInputDialog/QMessageBox）以项目名 `waterneb` 为前缀生成 5 个镜像（`waterneb-01.xyz` …）、填回列表、总镜像数归 0，预览与 CLI（`--project waterneb`）逐字节相同 | 全部通过 |
+| IDPP 初始路径（自己实现，不依赖 ASE/CP2K） | 按论文公式自写的 `cp2kbuild/idpp.py`：两端只差 H 从 +x 到 −x（线性插值会把 H 正好放在 O 上）→ 5 个镜像最小原子对距离 > 0.75 Å 且端点不变；弯折水分子转 90° → 原子对距离误差比线性插值小一半以上；`--images 2` 原样返回端点；原子顺序/元素不同报 ValueError；**S-IDPP**：同一对端点也生成 5 个镜像（对距离误差 0.100 Å 对线性 0.461 Å），未知方法报 ValueError，命令行 `idpp --method S_IDPP` 写出 3 个镜像，GUI「IDPP 方法」选 S-IDPP 生成 3 个镜像；**周期**：给 10 Å 晶胞时把产物里 −9 Å 的 H 展开到 +1 Å（`shifts=[(0,0,0),(-1,0,0)]`，`max_pair_change` 10→0），不给晶胞则不展开但报出 10 Å 的大跳变，`idpp --cell 10,10,10` 写出 1 Å 的镜像；`cp2kbuild idpp` 写出 4 个文件并打印路径（前缀 = `--project`，默认项目名 `cp2k`）；GUI 按钮（打桩 QInputDialog/QMessageBox）以项目名 `waterneb` 为前缀生成 5 个镜像（`waterneb-01.xyz` …）、填回列表、总镜像数归 0，预览与 CLI（`--project waterneb`）逐字节相同；进度回调单调 0→1、取消回调抛 IdppCancelled | 全部通过 |
 | NEB 保存时镜像跟着走 | `copy_replicas`：复制到目标目录并返回新路径；目标里同名不同内容 → 报冲突、不覆盖、保留原路径，`overwrite=True` 才覆盖；内容相同 → 复用；同名不同源 → 后者改名 `-2`；缺失 → 只报告；`band_section` 对和 .inp 同目录的镜像写裸文件名、其他保留路径；GUI「保存」把 5 个镜像复制进所选文件夹、输入里写裸文件名、列表换成新路径；`new --out` 也复制（`--stdout` 不复制） | 全部通过 |
 | SCF 路线的联动界面 | OT/对角化两块按实际路线显示或隐藏；`ADDED_MOS`、`&MIXING`、`ENERGY_GAP`、`SAFE_DIIS`、`STEPSIZE` 的灰显条件逐条断言（换预条件子/最小化器/线搜索就跟着变）；下拉框里的取值逐个对照手册枚举，多一个就报错 | 全部通过 |
 | Poisson × 周期性 | 11 组「求解器 × 周期性」的判定（`PERIODIC`/`MT`/`MULTIPOLE`/`ANALYTIC`/`WAVELET` 各自的适用范围，依据手册里每个取值的说明）；界面下拉框在每种周期性下都只提供允许的求解器（4 种周期性逐个断言）；不写求解器时不管（CP2K 默认 PERIODIC，官方语料里 238 个输入就这么写） | 全部通过 |

@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QGroupBox, QHBoxLayout, QHeaderView, QInputDialog,
                                QLabel, QLineEdit,
                                QListWidget, QMainWindow, QMenu, QMessageBox, QPlainTextEdit,
+                               QProgressDialog,
                                QPushButton, QScrollArea, QSizePolicy, QSpinBox, QSplitter,
                                QStackedWidget, QStatusBar, QStyledItemDelegate,
                                QTabWidget, QTableWidget, QTableWidgetItem, QTextBrowser,
@@ -1199,6 +1200,57 @@ class LoaderThread(QThread):
             self.ready.emit(index, db, "")
         except Exception as exc:  # noqa: BLE001 - report anything to the GUI
             self.ready.emit(None, None, f"{exc}\n{traceback.format_exc()}")
+
+
+class IdppWorker(QThread):
+    """Runs the IDPP / S-IDPP interpolation off the GUI thread.
+
+    The pure-Python S-IDPP relaxation takes many iterations (about a minute
+    for 72 atoms x 10 images), so running it on the GUI thread froze the
+    window.  The worker emits ``progress`` (0..100) and ``completed`` and
+    polls ``cancel`` - the caller shows a QProgressDialog and can cancel.
+    """
+
+    progress = Signal(int)
+    completed = Signal()
+
+    def __init__(self, start_path: str, end_path: str, images: int, cell,
+                 method: str, parent=None):
+        super().__init__(parent)
+        self.start_path = start_path
+        self.end_path = end_path
+        self.images = images
+        self.cell = cell
+        self.method = method
+        self.result = None
+        self.error: str | None = None
+        self.was_cancelled = False
+        self._cancel_requested = False
+
+    def request_cancel(self) -> None:
+        self._cancel_requested = True
+
+    def _is_cancelled(self) -> bool:
+        return self._cancel_requested
+
+    def _emit_progress(self, fraction: float) -> None:
+        self.progress.emit(max(0, min(100, int(round(fraction * 100)))))
+
+    def run(self) -> None:  # noqa: D102
+        from .idpp import IdppCancelled, interpolate
+        from .structures import read_structure
+
+        try:
+            self.result = interpolate(
+                read_structure(self.start_path), read_structure(self.end_path),
+                self.images, cell=self.cell, method=self.method,
+                progress=self._emit_progress, cancel=self._is_cancelled)
+        except IdppCancelled:
+            self.was_cancelled = True
+        except Exception as exc:  # noqa: BLE001 - report to the GUI
+            self.error = str(exc)
+        finally:
+            self.completed.emit()
 
 
 # --------------------------------------------------------------------------- #
@@ -5428,26 +5480,41 @@ class GenerateTab(QWidget):
                 f"（如 {existing[0]}），覆盖吗？")
             if answer != QMessageBox.Yes:
                 return
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        cell_text = self.w_cell.text().strip()
+        cell = parse_cell_text(cell_text) if cell_text else None
+        if cell is None:
+            cell = getattr(getattr(self, "structure", None), "cell", None)
+        method = self.w_idpp_method.currentData() or "IDPP"
+        worker = IdppWorker(str(start), str(end), images, cell, method, self)
+        progress_dialog = QProgressDialog(
+            ("正在用 S-IDPP 生成镜像（从两端逐步生长，可能较慢）…"
+             if method == "S_IDPP" else "正在用 IDPP 生成镜像…"),
+            "取消", 0, 100, self)
+        progress_dialog.setWindowTitle("IDPP 插值")
+        progress_dialog.setWindowModality(Qt.WindowModal)
+        progress_dialog.setMinimumDuration(0)
+        progress_dialog.setAutoClose(False)
+        progress_dialog.setAutoReset(False)
+        progress_dialog.setValue(0)
+        worker.progress.connect(progress_dialog.setValue)
+        worker.completed.connect(progress_dialog.accept)
+        progress_dialog.canceled.connect(worker.request_cancel)
+        worker.start()
+        progress_dialog.exec()
+        worker.wait()
+        result = worker.result
+        if result is None:
+            if worker.error:
+                QMessageBox.warning(self, "IDPP 插值失败", worker.error)
+            elif worker.was_cancelled:
+                self.status.emit("已取消 IDPP 插值")
+            return
         try:
-            from .idpp import interpolate
-            from .structures import read_structure
-
-            cell_text = self.w_cell.text().strip()
-            cell = parse_cell_text(cell_text) if cell_text else None
-            if cell is None:
-                cell = getattr(getattr(self, "structure", None), "cell", None)
-            result = interpolate(read_structure(str(start)),
-                                 read_structure(str(end)), images,
-                                 cell=cell,
-                                 method=self.w_idpp_method.currentData() or "IDPP")
             for path, image in zip(targets, result.images):
                 write_text_lf(path, image.to_xyz())
-        except Exception as exc:  # noqa: BLE001 - show the reason, do not crash
+        except OSError as exc:
             QMessageBox.warning(self, "IDPP 插值失败", str(exc))
             return
-        finally:
-            QApplication.restoreOverrideCursor()
         self.w_replicas.clear()
         for path in targets:
             self.w_replicas.addItem(str(path))
