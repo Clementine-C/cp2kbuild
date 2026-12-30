@@ -283,8 +283,10 @@ cp2kbuild new --task md --structure prev.inp --restart prev.inp --restart-take v
 参数/拓扑/坐标文件、1-4 缩放、Ewald、ε/σ 表、`&CHARGE`、组分表（`&MOL_SET`）。
 **NEB（`&MOTION/&BAND`）** 也在内：`BAND_TYPE`、`K_SPRING`、`NUMBER_OF_REPLICA`
 以及每个 `&REPLICA` 的 `COORD_FILE_NAME` 会读回 NEB 页的控件——镜像文件列表
-逐项填回（相对路径先按 .inp 所在目录解析），内联 `&COORD` 的镜像没法放进
-文件列表，会列在「没读」里。
+**逐项按文件里写的原样填回**（裸文件名还是裸文件名，**不会换成本机的绝对路径**——
+上传到服务器后本机路径用不了）；内联 `&COORD` 的镜像没法放进文件列表，会列在
+「没读」里。保存时，裸文件名会按那个 `.inp` 所在目录去找文件（复制到保存目录），
+新写出的输入里仍是文件名。
 
 - **表单与文件对齐**：读完再生成，同一个体系应当写出同一份输入——自测就是拿
   19 类输入（含 FIST 的 AMBER / `&MOL_SET` / 纯对势 / 显式 k 点 / 温度打印 / 氘代 / NEB 的

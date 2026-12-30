@@ -2066,11 +2066,14 @@ def main() -> int:
     neb_img2.write_text("3\nwater 2\nO 0 0 0\nH 0 1 0\nH -0.97 -0.24 0\n",
                         encoding="utf-8")
     imported_neb = neb_import_dir / "neb.inp"
-    imported_neb.write_text(cli_text([
+    cli_text([
         "new", "--task", "neb", "--structure", SILICON,
         "--replica", str(neb_img1), "--replica", str(neb_img2),
         "--replicas", "7", "--band-type", "IT-NEB", "--k-spring", "0.08",
-        "--project", "nebimp", "--stdout"]), encoding="utf-8")
+        "--project", "nebimp", "--out", str(imported_neb)])
+    neb_text = imported_neb.read_text(encoding="utf-8")
+    check("COORD_FILE_NAME img-01.xyz" in neb_text,
+          "生成的 NEB 输入里，和 .inp 同目录的镜像只写文件名")
     generate.load_from_path(str(imported_neb))
     pump(120)
     check(generate.w_import.isEnabled(), "NEB 输入载入后「读参数」可以点")
@@ -2084,15 +2087,53 @@ def main() -> int:
           "NEB 的 BAND_TYPE / K_SPRING / NUMBER_OF_REPLICA 读回控件")
     neb_list = [generate.w_replicas.item(i).text()
                 for i in range(generate.w_replicas.count())]
-    check([Path(item).name for item in neb_list] == ["img-01.xyz", "img-02.xyz"],
-          f"&REPLICA 的 COORD_FILE_NAME 读回「镜像文件」列表：{neb_list}")
+    check(neb_list == ["img-01.xyz", "img-02.xyz"],
+          "读参数把 COORD_FILE_NAME 按原样填回（裸文件名不变成绝对路径）："
+          f"{neb_list}")
     check("NEB 镜像文件" in generate.import_info.text(),
           "读参数结果里列出「NEB 镜像文件」")
     compare("NEB 读参数之后生成的输入 == 同一套参数的命令行",
             ["new", "--task", "neb", "--structure", str(imported_neb),
-             "--replica", str(neb_img1), "--replica", str(neb_img2),
+             "--replica", "img-01.xyz", "--replica", "img-02.xyz",
              "--replicas", "7", "--band-type", "IT-NEB", "--k-spring", "0.08",
              "--project", "nebimp", "--stdout"])
+
+    # 保存到另一个目录：裸文件名按 .inp 所在目录找到并复制，输入里仍写文件名
+    neb_saved = neb_import_dir / "saved"
+    neb_saved.mkdir()
+    saved_neb = neb_saved / "neb.inp"
+    from cp2kbuild import gui as _gui_mod
+    _real_dialog = _gui_mod.QFileDialog.getSaveFileName
+    _real_info = _gui_mod.QMessageBox.information
+    _real_warn = _gui_mod.QMessageBox.warning
+    _real_quest = _gui_mod.QMessageBox.question
+    _gui_mod.QFileDialog.getSaveFileName = staticmethod(
+        lambda *a, **k: (str(saved_neb), "CP2K 输入 (*.inp)"))
+    _gui_mod.QMessageBox.information = staticmethod(
+        lambda *a, **k: _gui_mod.QMessageBox.Ok)
+    _gui_mod.QMessageBox.warning = staticmethod(
+        lambda *a, **k: _gui_mod.QMessageBox.Ok)
+    _gui_mod.QMessageBox.question = staticmethod(
+        lambda *a, **k: _gui_mod.QMessageBox.Yes)
+    try:
+        generate.save()
+    finally:
+        _gui_mod.QFileDialog.getSaveFileName = _real_dialog
+        _gui_mod.QMessageBox.information = _real_info
+        _gui_mod.QMessageBox.warning = _real_warn
+        _gui_mod.QMessageBox.question = _real_quest
+    pump(200)
+    saved_neb_text = (saved_neb.read_text(encoding="utf-8")
+                      if saved_neb.is_file() else "")
+    check((neb_saved / "img-01.xyz").is_file()
+          and (neb_saved / "img-02.xyz").is_file(),
+          "保存时按 .inp 所在目录找到裸文件名的镜像并复制到保存目录")
+    check("COORD_FILE_NAME img-01.xyz" in saved_neb_text
+          and "COORD_FILE_NAME img-02.xyz" in saved_neb_text
+          and str(neb_import_dir) not in saved_neb_text,
+          "保存后的输入仍写文件名（不写本机绝对路径）")
+    generate.w_out.clear()
+    generate.refresh()
 
     # ------------------------------------------------------------------ #
     # loading a -1.restart as the structure leaves section 6 alone on purpose

@@ -1262,6 +1262,10 @@ class GenerateTab(QWidget):
         #: input is saved somewhere else those are moved there instead of
         #: being copied, so no duplicate is left behind
         self._idpp_generated: set[str] = set()
+        #: directory of the .inp whose &REPLICA file names were read back by
+        #: 「读参数」 - a bare name in the list lives there (not necessarily in
+        #: the current working directory)
+        self._replica_base: Path | None = None
 
         self.setAcceptDrops(True)
         self._build_ui()
@@ -5470,8 +5474,18 @@ class GenerateTab(QWidget):
             return True
         from .replicas import copy_replicas, find_replica_conflicts
 
+        # a name read back from an .inp can be a bare file name: it lives next
+        # to that .inp, not necessarily in the current working directory
+        base = self._replica_base
+        sources: list[str] = []
+        for item in files:
+            path = Path(item)
+            if (not path.is_absolute() and base is not None
+                    and (base / path).is_file()):
+                path = base / path
+            sources.append(str(path))
         target = Path(out_name).parent
-        conflicts = find_replica_conflicts(files, target)
+        conflicts = find_replica_conflicts(sources, target)
         if conflicts:
             names = "、".join(Path(item).name for item in conflicts)
             answer = QMessageBox.question(
@@ -5481,7 +5495,18 @@ class GenerateTab(QWidget):
             if answer != QMessageBox.Yes:
                 self.status.emit("已取消保存：目标文件夹里有同名的镜像文件")
                 return False
-        result = copy_replicas(files, target, overwrite=bool(conflicts))
+        result = copy_replicas(sources, target, overwrite=bool(conflicts))
+        # keep a bare name bare when nothing had to be copied (the file is
+        # already the one in the target directory) - a path read back from an
+        # .inp must not silently turn into this machine's absolute path
+        written: list[str] = []
+        for item, source, new_path in zip(files, sources, result.paths):
+            if (Path(new_path).resolve() == Path(source).resolve()
+                    and not Path(item).is_absolute()):
+                written.append(item)
+            else:
+                written.append(new_path)
+        result.paths = written
         # images the IDPP button wrote are *moved*: once they sit next to the
         # input, the originals are deleted (a plain copy would keep a second
         # set in the directory they were generated in - the IDPP button's
@@ -5897,18 +5922,17 @@ class GenerateTab(QWidget):
                 continue
             if setting.field == "replica_files" and isinstance(
                     setting.value, (list, tuple)):
-                # the 镜像文件 list widget; a relative path is tried against
-                # the directory of the file the parameters came from
-                base = (Path(str(self._importable)).parent
-                        if self._importable is not None else Path.cwd())
+                # the 镜像文件 list widget: keep each name exactly as the file
+                # writes it.  A bare name stays bare - turning it into this
+                # machine's absolute path would be useless after the folder is
+                # uploaded to a cluster.  Only remember the directory of the
+                # .inp, so that saving to another folder can still find the
+                # files behind those bare names.
                 self.w_replicas.clear()
                 for name in setting.value:
-                    path = Path(str(name))
-                    if not path.is_absolute():
-                        candidate = base / path
-                        if candidate.exists():
-                            path = candidate
-                    self.w_replicas.addItem(str(path))
+                    self.w_replicas.addItem(str(name))
+                if self._importable is not None:
+                    self._replica_base = Path(str(self._importable)).parent
                 applied.append(setting)
                 continue
             if setting.field == "magnetization" and isinstance(setting.value, dict):
