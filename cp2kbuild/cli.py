@@ -152,8 +152,16 @@ def build_parser() -> argparse.ArgumentParser:
     idpp.add_argument("--fmax", type=float, default=0.05, metavar="F",
                       help="stop when the largest IDPP pair force is below F "
                            "(default 0.05)")
-    idpp.add_argument("--steps", type=int, default=300, metavar="N",
-                      help="max FIRE iterations per interior image (default 300)")
+    idpp.add_argument("--method", default="IDPP", choices=["IDPP", "S_IDPP"],
+                      help="interpolation method: IDPP (linear starting guess, "
+                           "every image relaxed on the IDPP surface - default) or "
+                           "S_IDPP (sequential: grow the images inward from the "
+                           "two endpoints, relaxing the growing band - the method "
+                           "CP2K trunk calls S_IDPP; more robust for hard paths, "
+                           "slower: many more relaxation steps)")
+    idpp.add_argument("--steps", type=int, default=1000, metavar="N",
+                      help="max relaxation iterations (default 1000; IDPP: per "
+                           "interior image, S_IDPP: per growth stage)")
 
     # ---- scan --------------------------------------------------------- #
     scan = sub.add_parser(
@@ -2136,6 +2144,7 @@ def cmd_idpp(args) -> int:
     end = read_structure(args.end)
     cell = parse_cell_text(args.cell) if args.cell else (start.cell or end.cell)
     result = interpolate(start, end, args.images, cell=cell,
+                         method=args.method,
                          max_steps=args.steps, fmax=args.fmax)
     start_path = Path(args.start)
     out_dir = Path(args.out_dir) if args.out_dir else start_path.parent
@@ -2150,7 +2159,7 @@ def cmd_idpp(args) -> int:
     for path in written:
         print(path)
     worst = max(result.max_forces) if result.max_forces else 0.0
-    print(f"note: wrote {len(written)} IDPP images to {out_dir} "
+    print(f"note: wrote {len(written)} images ({args.method}) to {out_dir} "
           f"(largest residual pair force {worst:.3g}); list them in path order "
           "in the NEB &REPLICA blocks (the GUI's image list or --replica)",
           file=sys.stderr)

@@ -24,6 +24,13 @@ Why not import ASE's implementation: ASE is LGPL-2.1-or-later, this project is
 MIT and is also shipped as a PyInstaller executable - embedding LGPL code in
 it would bring licence obligations.  The equations above are from the paper;
 this module is written from them, not copied from ASE.
+
+``interpolate(..., method="S_IDPP")`` selects the *sequential* variant: the
+interior images are grown inward from the two endpoints, relaxing the growing
+band on the IDPP surface (with spring coupling and NEB-nudged forces) - the
+same procedure CP2K trunk's ``&MOTION/&BAND/INTERPOLATION_METHOD S_IDPP``
+uses.  The default ``LI_IDPP`` relaxes every interior image on its own IDPP
+surface from the straight-line starting guess.
 """
 
 from __future__ import annotations
@@ -89,30 +96,45 @@ def _energy_forces(x: list[list[float]], target: list[float]):
     n = len(x)
     forces = [[0.0, 0.0, 0.0] for _ in range(n)]
     energy = 0.0
-    for (i, j, dx, dy, dz, d), t in zip(_pairs(x), target):
-        if d > 1e-9:
-            ux, uy, uz = dx / d, dy / d, dz / d
-            ds = d
-        else:
-            # exactly on top of each other: any direction is as good as any
-            # other; the force below is repulsive because 0 < target
-            ux, uy, uz = 1.0, 0.0, 0.0
-            ds = 1e-9
-        dd = ds - t
-        energy += dd * dd / (ds ** 4)
-        magnitude = 2.0 * dd * (2.0 * t - ds) / (ds ** 5)
-        if magnitude > FORCE_CAP:
-            magnitude = FORCE_CAP
-        elif magnitude < -FORCE_CAP:
-            magnitude = -FORCE_CAP
+    index = 0
+    for i in range(n - 1):
+        xi, yi, zi = x[i]
         fi = forces[i]
-        fj = forces[j]
-        fi[0] += magnitude * ux
-        fi[1] += magnitude * uy
-        fi[2] += magnitude * uz
-        fj[0] -= magnitude * ux
-        fj[1] -= magnitude * uy
-        fj[2] -= magnitude * uz
+        for j in range(i + 1, n):
+            xj, yj, zj = x[j]
+            dx = xj - xi
+            dy = yj - yi
+            dz = zj - zi
+            t = target[index]
+            index += 1
+            d = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if d > 1e-9:
+                inv = 1.0 / d
+                ux, uy, uz = dx * inv, dy * inv, dz * inv
+                ds = d
+            else:
+                # exactly on top of each other: any direction is as good as
+                # any other; the force below is repulsive because 0 < target
+                ux, uy, uz = 1.0, 0.0, 0.0
+                ds = 1e-9
+            dd = ds - t
+            ds2 = ds * ds
+            energy += dd * dd / (ds2 * ds2)
+            magnitude = 2.0 * dd * (2.0 * t - ds) / (ds2 * ds2 * ds)
+            if magnitude > FORCE_CAP:
+                magnitude = FORCE_CAP
+            elif magnitude < -FORCE_CAP:
+                magnitude = -FORCE_CAP
+            fx = magnitude * ux
+            fy = magnitude * uy
+            fz = magnitude * uz
+            fi[0] += fx
+            fi[1] += fy
+            fi[2] += fz
+            fj = forces[j]
+            fj[0] -= fx
+            fj[1] -= fy
+            fj[2] -= fz
     return energy, forces
 
 
@@ -186,8 +208,278 @@ def _relax(positions: list[list[float]], target: list[float], *,
     return x, energy, max_force, steps
 
 
+# --------------------------------------------------------------------------- #
+# sequential IDPP (S-IDPP): grow the images inward from the endpoints instead
+# of relaxing every image at once from the straight-line guess.  Same method
+# as CP2K trunk's &MOTION/&BAND/INTERPOLATION_METHOD S_IDPP, reimplemented in
+# pure Python (clean-room - the Fortran source was only read for the method;
+# cp2kbuild is MIT and must not embed LGPL/third-party code).
+# --------------------------------------------------------------------------- #
+
+#: regularises pair distances in the S-IDPP springs/objectives (angstrom)
+SOFT_RADIUS = 0.01
+_SIDPP_TIMESTEP = 0.10
+_SIDPP_MAX_STEP = 0.04
+
+
+def _vsub(a, b):
+    return [[a[i][c] - b[i][c] for c in range(3)] for i in range(len(a))]
+
+
+def _vadd(a, b):
+    return [[a[i][c] + b[i][c] for c in range(3)] for i in range(len(a))]
+
+
+def _vscale(a, factor):
+    return [[a[i][c] * factor for c in range(3)] for i in range(len(a))]
+
+
+def _vnorm(a):
+    return math.sqrt(sum(c * c for atom in a for c in atom))
+
+
+def _vdot(a, b):
+    return sum(a[i][c] * b[i][c] for i in range(len(a)) for c in range(3))
+
+
+def _band_tangent(prev, cur, nxt, energies, weighted=False):
+    """Normalised NEB tangent at ``cur`` (energy-weighted, like S-IDPP)."""
+    backward = _vsub(cur, prev)
+    forward = _vsub(nxt, cur)
+    nb = _vnorm(backward)
+    nf = _vnorm(forward)
+    if nb > 0.0:
+        backward = _vscale(backward, 1.0 / nb)
+    if nf > 0.0:
+        forward = _vscale(forward, 1.0 / nf)
+    first, middle, last = energies
+    if not weighted and last > middle > first:
+        tangent = forward
+    elif not weighted and last < middle < first:
+        tangent = backward
+    else:
+        w_forward = abs(last - middle)
+        w_backward = abs(middle - first)
+        if last > first:
+            tangent = _vadd(_vscale(forward, max(w_forward, w_backward)),
+                            _vscale(backward, min(w_forward, w_backward)))
+        elif last < first:
+            tangent = _vadd(_vscale(forward, min(w_forward, w_backward)),
+                            _vscale(backward, max(w_forward, w_backward)))
+        else:
+            tangent = _vadd(forward, backward)
+    nt = _vnorm(tangent)
+    if nt > 0.0:
+        return _vscale(tangent, 1.0 / nt)
+    if nf > 0.0:
+        return forward
+    return backward
+
+
+def _relax_band(band, fractions, springs, d0, d1, *, fmax, max_steps,
+                front_indices=None):
+    """Relax an active S-IDPP band (``band[0]``/``band[-1]`` are anchors).
+
+    ``fractions[i]`` is the image's position in the final segment and its
+    target pair distances are ``d0 + fraction * (d1 - d0)``.  The force on
+    each interior image is the NEB-nudged one: the part of the IDPP force
+    perpendicular to the path tangent plus the spring force along it.
+    Returns ``(converged, energies, force_max, iterations)``.
+    """
+    m = len(band)
+    n_atoms = len(band[0])
+    velocity = [[[0.0, 0.0, 0.0] for _ in range(n_atoms)] for _ in range(m)]
+    band_targets = [[a + fractions[i] * (b - a) for a, b in zip(d0, d1)]
+                    for i in range(m)]
+    energies = [0.0] * m
+    force_max = [0.0] * m
+    converged = False
+    iterations = 0
+    for iteration in range(max_steps + 1):
+        idpp_forces = []
+        for i in range(m):
+            energy, forces = _energy_forces(band[i], band_targets[i])
+            energies[i] = energy
+            idpp_forces.append(forces)
+        nudged = [None] * m
+        force_max = [0.0] * m
+        for i in range(1, m - 1):
+            tangent = _band_tangent(band[i - 1], band[i], band[i + 1],
+                                    energies[i - 1:i + 2], weighted=False)
+            backward = _vnorm(_vsub(band[i], band[i - 1]))
+            forward = _vnorm(_vsub(band[i + 1], band[i]))
+            fi = idpp_forces[i]
+            coeff = (springs[i] * forward - springs[i - 1] * backward
+                     - _vdot(fi, tangent))
+            force = [[fi[k][c] + coeff * tangent[k][c] for c in range(3)]
+                     for k in range(n_atoms)]
+            nudged[i] = force
+            force_max[i] = _max_force(force)
+        if front_indices is None:
+            converged = (not m > 2) or max(force_max[1:m - 1]) <= fmax
+        else:
+            a, b = front_indices
+            converged = min(force_max[a], force_max[b]) <= fmax
+        if converged or iteration == max_steps:
+            break
+        iterations += 1
+        for i in range(1, m - 1):
+            f = nudged[i]
+            v = velocity[i]
+            for k in range(n_atoms):
+                for c in range(3):
+                    v[k][c] += _SIDPP_TIMESTEP * f[k][c]
+            power = _vdot(v, f)
+            f2 = _vdot(f, f)
+            if power > 0.0 and f2 > 0.0:
+                v = _vscale(v, power / f2)
+                vmax = max(math.sqrt(v[k][0] ** 2 + v[k][1] ** 2 + v[k][2] ** 2)
+                           for k in range(n_atoms))
+                step = min(_SIDPP_TIMESTEP,
+                           _SIDPP_MAX_STEP / vmax) if vmax > 0 else _SIDPP_TIMESTEP
+                band[i] = _vadd(band[i], _vscale(v, step))
+                velocity[i] = _vscale(v, step / _SIDPP_TIMESTEP)
+            else:
+                velocity[i] = [[0.0, 0.0, 0.0] for _ in range(n_atoms)]
+    return converged, energies, force_max, iterations
+
+
+def _perturb_short_contacts(image, x0, x1, d0, d1):
+    """Break the symmetry of overlapping or collinearly exchanging pairs.
+
+    Same idea as CP2K trunk's ``perturb_short_contacts`` in S-IDPP: a pair
+    that starts and ends on opposite sides (pair vectors almost antiparallel)
+    and is closer than half its smaller anchor distance would stay on the
+    tangent of the path and collide in a middle image.  Such a pair is nudged
+    a little sideways (perpendicular to its start vector) so the relaxation
+    can route it around.
+    """
+    n = len(image)
+    pair = 0
+    for ia in range(n - 1):
+        for ib in range(ia + 1, n):
+            delta = [image[ia][c] - image[ib][c] for c in range(3)]
+            r = math.sqrt(sum(c * c for c in delta))
+            smallest = min(d0[pair], d1[pair])
+            start_vec = [x0[ia][c] - x0[ib][c] for c in range(3)]
+            end_vec = [x1[ia][c] - x1[ib][c] for c in range(3)]
+            if r >= SOFT_RADIUS:
+                if r >= 0.5 * smallest:
+                    pair += 1
+                    continue
+                dot = sum(start_vec[c] * end_vec[c] for c in range(3))
+                if dot > -0.999 * d0[pair] * d1[pair]:
+                    pair += 1
+                    continue
+            dim_min = min(range(3), key=lambda c: abs(start_vec[c]))
+            direction = [0.0, 0.0, 0.0]
+            direction[dim_min] = 1.0
+            nstart = math.sqrt(sum(c * c for c in start_vec))
+            if nstart > SOFT_RADIUS:
+                unit = [c / nstart for c in start_vec]
+                proj = sum(direction[c] * unit[c] for c in range(3))
+                direction = [direction[c] - proj * unit[c] for c in range(3)]
+            nd = math.sqrt(sum(c * c for c in direction))
+            if nd > 0.0:
+                shift = [c * (3.0 * SOFT_RADIUS) / nd for c in direction]
+                image[ia] = [image[ia][c] + shift[c] for c in range(3)]
+                image[ib] = [image[ib][c] - shift[c] for c in range(3)]
+            pair += 1
+
+
+def _s_idpp(x0, x1, count, d0, d1, *, fmax, max_steps):
+    """Grow the band inward from both endpoints (sequential IDPP).
+
+    Returns ``(interior coordinates, energies, max forces, iterations)``.
+    """
+    if count <= 2:
+        return [], [], [], 0
+    path: list = [None] * count
+    path[0] = x0
+    path[count - 1] = x1
+    if count == 3:
+        path[1] = [[0.5 * (x0[i][c] + x1[i][c]) for c in range(3)]
+                   for i in range(len(x0))]
+        _perturb_short_contacts(path[1], x0, x1, d0, d1)
+        left = right = 1
+    else:
+        step_vector = _vscale(_vsub(x1, x0), 1.0 / (count - 1))
+        path[1] = _vadd(x0, step_vector)
+        path[count - 2] = _vsub(x1, step_vector)
+        _perturb_short_contacts(path[1], x0, x1, d0, d1)
+        _perturb_short_contacts(path[count - 2], x0, x1, d0, d1)
+        left, right = 1, count - 2
+    total_iters = 0
+    while True:
+        if count == 3:
+            band_index = [0, 1, 2]
+            left_band = 1
+        else:
+            band_index = list(range(0, left + 1)) + list(range(right, count))
+            left_band = left          # band position of last image grown from the left
+        band = [path[k] for k in band_index]
+        m = len(band)
+        fractions = [k / (count - 1) for k in band_index]
+        complete = m == count
+        springs = [1.0] * (m - 1)
+        front_indices = None
+        if not complete:
+            total = sum(_vnorm(_vsub(band[i + 1], band[i]))
+                        for i in range(m - 1))
+            spacing = total / (count - 1)
+            gap = _vnorm(_vsub(band[left_band + 1], band[left_band]))
+            springs[left_band] = spacing / max(SOFT_RADIUS, gap, spacing)
+            front_indices = (left_band, left_band + 1)
+        converged, energies, force_max, iters = _relax_band(
+            band, fractions, springs, d0, d1, fmax=fmax,
+            max_steps=max_steps, front_indices=front_indices)
+        total_iters += iters
+        for j, k in enumerate(band_index):
+            path[k] = band[j]
+        if complete:
+            break
+        # grow one image on the front that is closer to converged
+        if force_max[left_band] <= force_max[left_band + 1]:
+            front = left_band
+            total = sum(_vnorm(_vsub(band[i + 1], band[i]))
+                        for i in range(m - 1))
+            spacing = total / (count - 1)
+            gap = _vnorm(_vsub(band[left_band + 1], band[left_band]))
+            step = min(spacing, 0.5 * gap)
+            tangent = _band_tangent(band[front - 1], band[front],
+                                    band[front + 1],
+                                    energies[front - 1:front + 2], weighted=True)
+            left += 1
+            path[left] = _vadd(band[front], _vscale(tangent, step))
+            _perturb_short_contacts(path[left], x0, x1, d0, d1)
+        else:
+            front = left_band + 1
+            total = sum(_vnorm(_vsub(band[i + 1], band[i]))
+                        for i in range(m - 1))
+            spacing = total / (count - 1)
+            gap = _vnorm(_vsub(band[left_band + 1], band[left_band]))
+            step = min(spacing, 0.5 * gap)
+            tangent = _band_tangent(band[front - 1], band[front],
+                                    band[front + 1],
+                                    energies[front - 1:front + 2], weighted=True)
+            right -= 1
+            path[right] = _vsub(band[front], _vscale(tangent, step))
+            _perturb_short_contacts(path[right], x0, x1, d0, d1)
+    interior = path[1:count - 1]
+    energies_out = []
+    forces_out = []
+    for k in range(1, count - 1):
+        fraction = k / (count - 1)
+        targets = [a + fraction * (b - a) for a, b in zip(d0, d1)]
+        energy, forces = _energy_forces(path[k], targets)
+        energies_out.append(energy)
+        forces_out.append(_max_force(forces))
+    return interior, energies_out, forces_out, total_iters
+
+
 def interpolate(start: Structure, end: Structure, images: int, *, cell=None,
-                max_steps: int = 300, fmax: float = 0.05) -> IdppResult:
+                method: str = "LI_IDPP",
+                max_steps: int = 1000, fmax: float = 0.05) -> IdppResult:
     """Interpolate ``images - 2`` interior images between the two endpoints.
 
     Both endpoints must have the same atoms in the same order (same symbols);
@@ -248,6 +540,20 @@ def interpolate(start: Structure, end: Structure, images: int, *, cell=None,
 
     result = IdppResult(images=[structure(x0, 1)], shifts=shifts,
                         max_pair_change=max_pair_change)
+    chosen = str(method or "LI_IDPP").upper().replace("-", "_")
+    if chosen in ("S_IDPP", "SIDPP", "SEQUENTIAL"):
+        interior, band_energies, band_forces, iterations = _s_idpp(
+            x0, x1, count, d0, d1, fmax=fmax, max_steps=max_steps)
+        for j, coords in enumerate(interior):
+            result.images.append(structure(coords, j + 2))
+        result.images.append(structure(x1, count))
+        result.energies = list(band_energies)
+        result.max_forces = list(band_forces)
+        result.steps = [iterations]
+        return result
+    if chosen not in ("LI_IDPP", "IDPP", "LINEAR"):
+        raise ValueError(
+            f"未知的 IDPP 方法 {method!r}（可选 LI_IDPP / S_IDPP）")
     for k in range(1, count - 1):
         t = k / (count - 1)
         target = [a + t * (b - a) for a, b in zip(d0, d1)]

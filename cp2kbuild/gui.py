@@ -2093,6 +2093,10 @@ class GenerateTab(QWidget):
             self.w_nproc_rep.setRange(1, 9999)
             self.w_nproc_rep.setValue(1)
             form_row(form, "nproc_rep", "每镜像进程数 NPROC_REP", self.w_nproc_rep)
+            self.w_idpp_method = QComboBox()
+            self.w_idpp_method.addItem("IDPP（线性起点，默认）", "IDPP")
+            self.w_idpp_method.addItem("S-IDPP（从两端顺序生长）", "S_IDPP")
+            form_row(form, "idpp_method", "IDPP 方法", self.w_idpp_method)
             self.w_neb_replicas = QSpinBox()
             self.w_neb_replicas.setRange(0, 999)
             self.w_neb_replicas.setValue(0)
@@ -5435,7 +5439,8 @@ class GenerateTab(QWidget):
                 cell = getattr(getattr(self, "structure", None), "cell", None)
             result = interpolate(read_structure(str(start)),
                                  read_structure(str(end)), images,
-                                 cell=cell)
+                                 cell=cell,
+                                 method=self.w_idpp_method.currentData() or "IDPP")
             for path, image in zip(targets, result.images):
                 write_text_lf(path, image.to_xyz())
         except Exception as exc:  # noqa: BLE001 - show the reason, do not crash
@@ -6405,6 +6410,7 @@ class GenerateTab(QWidget):
         self.w_band_type.setCurrentText(BAND_TYPES[0])
         self.w_k_spring.setValue(0.05)
         self.w_nproc_rep.setValue(1)
+        self.w_idpp_method.setCurrentIndex(0)
         self.w_neb_replicas.setValue(0)
         # the NEB image list is kept: like the structure file it says *which*
         # system, not how to compute it

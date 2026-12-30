@@ -2654,8 +2654,21 @@ HELP: dict[str, Help] = {
         "没有复制 ASE（LGPL-2.1+）的源码；\n"
         "- 命令行等价：`cp2kbuild idpp START.xyz END.xyz --images N [--project NAME]`"
         "（`--project` 默认 cp2k，就是文件名前缀；`--prefix` 可单独覆盖；"
-        "`--steps`/`--fmax` 控制 FIRE 收敛，默认 300 步 / 0.05；"
+        "`--cell` 给晶胞做周期展开；`--method IDPP|S_IDPP` 选方法，见「IDPP 方法」；"
+        "`--steps`/`--fmax` 控制松弛收敛，默认 1000 步 / 0.05，IDPP 通常几十步就收敛；"
         "40 原子、10 个镜像大约几秒，更大体系要等一会儿）。"),
+    "idpp_method": Help(
+        "IDPP 镜像的生成方式（只影响这一次「IDPP 插值…」/ `cp2kbuild idpp` 的初始镜像，"
+        "不会写进 CP2K 输入——CP2K 2026.2 的 `&BAND` 没有 IDPP 关键字）。\n"
+        "- **IDPP**（默认，相当于 CP2K trunk 的 LI_IDPP 思路）：所有中间镜像从两端坐标的"
+        "线性插值出发，各自在 IDPP 面上松弛；快（几十原子、10 个镜像一般不到 1 秒）；\n"
+        "- **S-IDPP**（sequential IDPP，相当于 trunk 的 S_IDPP）：**从两端逐个向内生长**——"
+        "先只放离端点最近的镜像，在 IDPP + 弹簧（NEB 投影力）下松弛，再沿切线方向"
+        "长出新镜像、再松弛，直到填满；对不好走/对称交换（两个原子对穿）的路径更稳，"
+        "但慢得多（要很多轮松弛；72 原子 × 10 镜像实测约 1 分钟）。\n"
+        "两种都只算几何、不调用 CP2K；生成后照常填进 &REPLICA。S-IDPP 的输入/输出"
+        "与 IDPP 完全一样（同样支持晶胞展开和 5 Å 大跳变警告）。",
+        None, None),
 
     # ------------------------------------------------------------------ #
     # other tabs

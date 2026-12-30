@@ -2222,6 +2222,32 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         failures += 1
         print(f"  FAIL IDPP 没改进目标距离：{worst_idpp:.3f} vs {worst_linear:.3f}")
 
+    # S-IDPP：从两端顺序生长（可选方法；同一对端点）
+    s_idpp = idpp_interpolate(idpp_start, idpp_end, 5, method="S_IDPP")
+    worst_sidpp = 0.0
+    for k in range(1, 4):
+        t = k / 4
+        target = [a + t * (b - a) for a, b in zip(d0, d1)]
+        for got, want in zip(_idpp_pair_distances(s_idpp.images[k]), target):
+            worst_sidpp = max(worst_sidpp, abs(got - want))
+    if (len(s_idpp.images) == 5
+            and [list(a.position) for a in s_idpp.images[0].atoms]
+            == [list(a.position) for a in idpp_start.atoms]
+            and [list(a.position) for a in s_idpp.images[-1].atoms]
+            == [list(a.position) for a in idpp_end.atoms]
+            and worst_sidpp < 0.5 * worst_linear):
+        print("  ok   S-IDPP 也从两端生成 5 个镜像、在 IDPP 面上松弛"
+              f"（对距离误差 {worst_sidpp:.3f} Å 对线性 {worst_linear:.3f} Å）")
+    else:
+        failures += 1
+        print(f"  FAIL S-IDPP 结果不对：worst={worst_sidpp:.3f}")
+    try:
+        idpp_interpolate(idpp_start, idpp_end, 3, method="nonsense")
+        failures += 1
+        print("  FAIL 未知 IDPP 方法没报错")
+    except ValueError as exc:
+        print(f"  ok   未知 IDPP 方法报错：{exc}")
+
     two = idpp_interpolate(idpp_start, idpp_end, 2)
     if (len(two.images) == 2 and [list(a.position) for a in two.images[0].atoms]
             == [list(a.position) for a in idpp_start.atoms]):
@@ -2268,6 +2294,19 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
             failures += 1
             print(f"  FAIL 命令行 idpp 没写对：rc={rc} 文件={[p.name for p in written]}"
                   f" 默认前缀={default_names}")
+        sidpp_buffer = io.StringIO()
+        with contextlib.redirect_stdout(sidpp_buffer), \
+                contextlib.redirect_stderr(io.StringIO()):
+            sidpp_rc = cli_module.main(["idpp", str(start_path), str(end_path),
+                                        "--images", "3", "--project", "sidpp",
+                                        "--method", "S_IDPP"])
+        sidpp_files = sorted(Path(td).glob("sidpp-*.xyz"))
+        if sidpp_rc == 0 and len(sidpp_files) == 3:
+            print("  ok   命令行 idpp --method S_IDPP 写出 3 个镜像")
+        else:
+            failures += 1
+            print(f"  FAIL 命令行 idpp --method S_IDPP：rc={sidpp_rc} "
+                  f"文件={[p.name for p in sidpp_files]}")
 
     # ---- IDPP：周期体系按晶胞展开（换个周期像 = 同一个结构） -------------- #
     from cp2kbuild.structures import Cell as _IdppCell

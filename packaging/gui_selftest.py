@@ -301,6 +301,7 @@ def main() -> int:
         generate.w_replicas.clear()
         generate.w_neb_replicas.setValue(0)
         generate.w_nproc_rep.setValue(1)
+        generate.w_idpp_method.setCurrentIndex(0)
         # the 元动力学 block is on the MD page but feeds the same Spec: leaving it
         # switched on would leak into every case below
         reset_metadyn()
@@ -3855,6 +3856,64 @@ def main() -> int:
         generate.w_project.clear()
         generate.w_out.clear()
         generate.refresh()
+
+    # ------------------------------------------------------------------ #
+    # NEB：IDPP 方法可选 S-IDPP（从两端顺序生长）
+    # ------------------------------------------------------------------ #
+    print("\n== NEB：IDPP 方法（S-IDPP）==")
+    reset_gui()
+    _sidpp_dir = Path(_tempfile.mkdtemp(prefix="gui_sidpp_"))
+    _sidpp_react = _sidpp_dir / "r.xyz"
+    _sidpp_prod = _sidpp_dir / "p.xyz"
+    _sidpp_react.write_text("3\nwater\nO 0 0 0\nH 1 0 0\nH -0.24 0.97 0\n",
+                            encoding="utf-8")
+    _sidpp_prod.write_text("3\nwater rotated\nO 0 0 0\nH 0 1 0\nH -0.97 -0.24 0\n",
+                           encoding="utf-8")
+    generate.load_from_path(WATER)
+    set_task("neb")
+    generate.w_project.setText("sidpptest")
+    generate.w_out.setText(str(_sidpp_dir / "neb.inp"))
+    generate.w_replicas.clear()
+    generate.w_replicas.addItem(str(_sidpp_react))
+    generate.w_replicas.addItem(str(_sidpp_prod))
+    generate.w_idpp_method.setCurrentIndex(
+        generate.w_idpp_method.findData("S_IDPP"))
+    pump(120)
+    _sg = gui_module
+    _sg_real_get_int = _sg.QInputDialog.getInt
+    _sg_real_info = _sg.QMessageBox.information
+    _sg_real_quest = _sg.QMessageBox.question
+    _sg_real_warn = _sg.QMessageBox.warning
+    _sg_notes: list = []
+    _sg.QInputDialog.getInt = staticmethod(lambda *a, **k: (3, True))
+    _sg.QMessageBox.information = staticmethod(
+        lambda *a, **k: _sg_notes.append(a[:2]) or _sg.QMessageBox.Ok)
+    _sg.QMessageBox.question = staticmethod(
+        lambda *a, **k: _sg.QMessageBox.Yes)
+    _sg.QMessageBox.warning = staticmethod(
+        lambda *a, **k: _sg_notes.append(("warn",) + a[:2])
+        or _sg.QMessageBox.Ok)
+    try:
+        generate.idpp_interpolate()
+    finally:
+        _sg.QInputDialog.getInt = _sg_real_get_int
+        _sg.QMessageBox.information = _sg_real_info
+        _sg.QMessageBox.question = _sg_real_quest
+        _sg.QMessageBox.warning = _sg_real_warn
+    pump(200)
+    _sidpp_files = [generate.w_replicas.item(i).text()
+                    for i in range(generate.w_replicas.count())]
+    _sidpp_expected = [str(_sidpp_dir / f"sidpptest-{n:02d}.xyz")
+                       for n in range(1, 4)]
+    check(_sidpp_files == _sidpp_expected
+          and all(Path(p).is_file() for p in _sidpp_files),
+          "IDPP 方法选 S-IDPP：生成 3 个镜像并填回列表")
+    check(not any(entry[0] == "warn" for entry in _sg_notes),
+          f"S-IDPP 没报错：{_sg_notes}")
+    generate.w_idpp_method.setCurrentIndex(0)
+    generate.w_project.clear()
+    generate.w_out.clear()
+    generate.refresh()
 
     # ------------------------------------------------------------------ #
     # the preview must refresh on its own: nobody calls refresh() here, the
