@@ -2211,15 +2211,25 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         with contextlib.redirect_stdout(buffer), \
                 contextlib.redirect_stderr(io.StringIO()):
             rc = cli_module.main(["idpp", str(start_path), str(end_path),
-                                  "--images", "4"])
-        written = sorted(Path(td).glob("react_idpp-*.xyz"))
+                                  "--images", "4", "--project", "idpptest"])
+        written = sorted(Path(td).glob("idpptest-*.xyz"))
+        default_buffer = io.StringIO()
+        with contextlib.redirect_stdout(default_buffer), \
+                contextlib.redirect_stderr(io.StringIO()):
+            default_rc = cli_module.main(["idpp", str(start_path), str(end_path),
+                                          "--images", "4"])
+        default_names = sorted(p.name for p in Path(td).glob("cp2k-*.xyz"))
         if (rc == 0 and len(written) == 4
                 and len(written[0].read_text(encoding="utf-8").splitlines()) == 4
-                and buffer.getvalue().count("\n") == 4):
-            print("  ok   命令行 cp2kbuild idpp 写出 4 个镜像（含两端）并把路径打印出来")
+                and buffer.getvalue().count("\n") == 4
+                and default_rc == 0
+                and default_names == [f"cp2k-{n:02d}.xyz" for n in range(1, 5)]):
+            print("  ok   命令行 cp2kbuild idpp 写出 4 个镜像、前缀 = --project"
+                  "（默认项目名 cp2k）并把路径打印出来")
         else:
             failures += 1
-            print(f"  FAIL 命令行 idpp 没写对：rc={rc} 文件={[p.name for p in written]}")
+            print(f"  FAIL 命令行 idpp 没写对：rc={rc} 文件={[p.name for p in written]}"
+                  f" 默认前缀={default_names}")
 
     # ---- 保存时镜像跟着走：copy_replicas / 裸文件名 / new --out 复制 -------- #
     from cp2kbuild.replicas import copy_replicas, find_replica_conflicts

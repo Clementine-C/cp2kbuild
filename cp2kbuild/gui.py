@@ -5391,7 +5391,8 @@ class GenerateTab(QWidget):
             # the input goes into the directory of 「输出文件」; the image files
             # belong there, not next to the reactant
             out_dir = Path(typed_out).parent
-        prefix = f"{start.stem}_idpp"
+        # the same prefix as PROJECT_NAME, like CP2K's own output files
+        prefix = self.project_name()
         width = max(2, len(str(images)))
         targets = [out_dir / f"{prefix}-{n:0{width}d}.xyz"
                    for n in range(1, images + 1)]

@@ -1280,16 +1280,17 @@ Jónsson, [*J. Chem. Phys.* **140**, 214106 (2014)](https://doi.org/10.1063/1.48
 生成的是普通 XYZ 镜像，CP2K 2026.2 用它当 `&REPLICA` 完全没问题：
 
 ```bat
-:: 反应物/产物 → 7 个镜像（含两端），写到 react_idpp-01.xyz … react_idpp-07.xyz
-python -m cp2kbuild idpp react.xyz prod.xyz --images 7
+:: 反应物/产物 → 7 个镜像（含两端），写到 neb-01.xyz … neb-07.xyz
+python -m cp2kbuild idpp react.xyz prod.xyz --images 7 --project neb
 :: 再把它们按顺序填进 NEB（或直接在界面列表里替换）
-python -m cp2kbuild new --task neb --structure react.xyz ^
-    --replica react_idpp-01.xyz --replica react_idpp-02.xyz ... --out neb.inp
+python -m cp2kbuild new --task neb --project neb --structure react.xyz ^
+    --replica neb-01.xyz --replica neb-02.xyz ... --out neb.inp
 ```
 
 界面上：在「过渡态 NEB」的「镜像文件」里只放**首尾两个端点** → 点「IDPP 插值…」→ 填总镜像数 →
 生成的文件自动替换进列表（总镜像数回到「= 镜像文件数」），直接生成输入即可。镜像写进
-「输出文件」所在目录（没填输出文件时写到起点文件旁边）。
+「输出文件」所在目录（没填输出文件时写到起点文件旁边），文件名是 **`<项目名>-01.xyz` …**
+（前缀和 PROJECT_NAME 一致，像 CP2K 自己的输出文件；命令行用 `--project` / `--prefix` 定前缀）。
 
 **保存输入时镜像跟着走**：NEB 输入指向 `&REPLICA` 文件，保存到哪个目录，工具就把不在那里的
 镜像文件复制过去并把列表改成新路径——界面「保存」会先问是否覆盖同名且内容不同的文件（选「否」
@@ -2248,7 +2249,7 @@ legacy/           已归档的旧实现（旧的 scan/converge 与它的假扫�
 | 行尾策略 | `new`/`scan`/`*_run.sh`/`*_analyse.sh`/`.ssv`/GUI 保存的文件一律 LF（shell 脚本在 Linux 上必须 LF，CRLF 的 shebang 会直接 `not found`） | 全部 LF |
 | 截断能脚本（真跑） | 用真 `sh`：过 `sh -n`；`cutoff_inputs.sh` 生成每个参数点目录且值换对；假 `mpirun`/`cp2k` 桩跑 `cutoff_run.sh`；`cutoff_analyse.sh` 写出能量随 CUTOFF 变化的 `cutoff_data.ssv`（含每档网格点数、表头保持教程格式）；第 2 步填好 CUTOFF 后一路跑通、没填时拒绝运行；**并逐个目录解析生成的输入，断言第 2 步扫的是 REL_CUTOFF、CUTOFF 保持固定、且没有活着的 `&EXT_RESTART`**（前一条以前没查，漏掉了两行 `sed` 写反的 bug） | 全部通过 |
 | 界面帮助 | 249 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
-| IDPP 初始路径（自己实现，不依赖 ASE/CP2K） | 按论文公式自写的 `cp2kbuild/idpp.py`：两端只差 H 从 +x 到 −x（线性插值会把 H 正好放在 O 上）→ 5 个镜像最小原子对距离 > 0.75 Å 且端点不变；弯折水分子转 90° → 原子对距离误差比线性插值小一半以上；`--images 2` 原样返回端点；原子顺序/元素不同报 ValueError；`cp2kbuild idpp` 写出 4 个文件并打印路径；GUI 按钮（打桩 QInputDialog/QMessageBox）生成 5 个镜像、填回列表、总镜像数归 0，预览与 CLI 逐字节相同 | 全部通过 |
+| IDPP 初始路径（自己实现，不依赖 ASE/CP2K） | 按论文公式自写的 `cp2kbuild/idpp.py`：两端只差 H 从 +x 到 −x（线性插值会把 H 正好放在 O 上）→ 5 个镜像最小原子对距离 > 0.75 Å 且端点不变；弯折水分子转 90° → 原子对距离误差比线性插值小一半以上；`--images 2` 原样返回端点；原子顺序/元素不同报 ValueError；`cp2kbuild idpp` 写出 4 个文件并打印路径（前缀 = `--project`，默认项目名 `cp2k`）；GUI 按钮（打桩 QInputDialog/QMessageBox）以项目名 `waterneb` 为前缀生成 5 个镜像（`waterneb-01.xyz` …）、填回列表、总镜像数归 0，预览与 CLI（`--project waterneb`）逐字节相同 | 全部通过 |
 | NEB 保存时镜像跟着走 | `copy_replicas`：复制到目标目录并返回新路径；目标里同名不同内容 → 报冲突、不覆盖、保留原路径，`overwrite=True` 才覆盖；内容相同 → 复用；同名不同源 → 后者改名 `-2`；缺失 → 只报告；`band_section` 对和 .inp 同目录的镜像写裸文件名、其他保留路径；GUI「保存」把 5 个镜像复制进所选文件夹、输入里写裸文件名、列表换成新路径；`new --out` 也复制（`--stdout` 不复制） | 全部通过 |
 | SCF 路线的联动界面 | OT/对角化两块按实际路线显示或隐藏；`ADDED_MOS`、`&MIXING`、`ENERGY_GAP`、`SAFE_DIIS`、`STEPSIZE` 的灰显条件逐条断言（换预条件子/最小化器/线搜索就跟着变）；下拉框里的取值逐个对照手册枚举，多一个就报错 | 全部通过 |
 | Poisson × 周期性 | 11 组「求解器 × 周期性」的判定（`PERIODIC`/`MT`/`MULTIPOLE`/`ANALYTIC`/`WAVELET` 各自的适用范围，依据手册里每个取值的说明）；界面下拉框在每种周期性下都只提供允许的求解器（4 种周期性逐个断言）；不写求解器时不管（CP2K 默认 PERIODIC，官方语料里 238 个输入就这么写） | 全部通过 |

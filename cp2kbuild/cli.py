@@ -136,7 +136,10 @@ def build_parser() -> argparse.ArgumentParser:
                       help="where the <prefix>-NN.xyz files go (default: next "
                            "to START)")
     idpp.add_argument("--prefix", default=None, metavar="NAME",
-                      help="file name prefix (default: <start stem>_idpp)")
+                      help="file name prefix (default: the --project name)")
+    idpp.add_argument("--project", default="cp2k", metavar="NAME",
+                      help="file name prefix, same as PROJECT_NAME in the NEB "
+                           "input (default: cp2k); <prefix>-01.xyz ...")
     idpp.add_argument("--fmax", type=float, default=0.05, metavar="F",
                       help="stop when the largest IDPP pair force is below F "
                            "(default 0.05)")
@@ -2120,7 +2123,7 @@ def cmd_idpp(args) -> int:
     start_path = Path(args.start)
     out_dir = Path(args.out_dir) if args.out_dir else start_path.parent
     out_dir.mkdir(parents=True, exist_ok=True)
-    prefix = args.prefix or f"{start_path.stem}_idpp"
+    prefix = args.prefix or args.project
     width = max(2, len(str(args.images)))
     written: list[Path] = []
     for number, image in enumerate(result.images, start=1):

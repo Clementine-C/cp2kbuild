@@ -3672,6 +3672,7 @@ def main() -> int:
         generate.w_out.clear()
         generate.load_from_path(WATER)
         set_task("neb")
+        generate.w_project.setText("waterneb")
         generate.w_replicas.clear()
         generate.w_replicas.addItem(str(reactant))
         generate.w_replicas.addItem(str(product))
@@ -3700,10 +3701,10 @@ def main() -> int:
         pump(300)
         files = [generate.w_replicas.item(i).text()
                  for i in range(generate.w_replicas.count())]
-        expected = [str(_idpp_dir / f"react_idpp-{n:02d}.xyz")
+        expected = [str(_idpp_dir / f"waterneb-{n:02d}.xyz")
                     for n in range(1, 6)]
         check(files == expected and all(Path(p).is_file() for p in files),
-              f"IDPP 按钮生成 5 个镜像并填回列表（{len(files)} 个文件）")
+              f"IDPP 按钮按项目名前缀生成 5 个镜像并填回列表（{len(files)} 个文件）")
         check(not any(entry[0] == "warn" for entry in messages),
               f"IDPP 插值没报错：{messages}")
         check(generate.w_neb_replicas.value() == 0,
@@ -3714,7 +3715,8 @@ def main() -> int:
                       if line.strip() == "&REPLICA") == 5,
               "生成的 NEB 输入有 5 个 &REPLICA、NUMBER_OF_REPLICA 5")
         compare("IDPP 生成的 5 个镜像",
-                ["new", "--task", "neb", "--structure", WATER, "--vacuum", "12"]
+                ["new", "--task", "neb", "--structure", WATER, "--vacuum", "12",
+                 "--project", "waterneb"]
                 + [arg for p in expected for arg in ("--replica", p)]
                 + ["--stdout"])
 
@@ -3746,10 +3748,10 @@ def main() -> int:
         saved_text = (saved_inp.read_text(encoding="utf-8")
                       if saved_inp.is_file() else "")
         check(saved_inp.is_file()
-              and saved_images == [f"react_idpp-{n:02d}.xyz" for n in range(1, 6)],
+              and saved_images == [f"waterneb-{n:02d}.xyz" for n in range(1, 6)],
               f"保存 .inp 时 5 个镜像一起复制进目标文件夹（{saved_images}）")
-        check("COORD_FILE_NAME react_idpp-01.xyz" in saved_text
-              and "COORD_FILE_NAME react_idpp-05.xyz" in saved_text
+        check("COORD_FILE_NAME waterneb-01.xyz" in saved_text
+              and "COORD_FILE_NAME waterneb-05.xyz" in saved_text
               and str(_idpp_dir) not in saved_text,
               "保存后的输入里 COORD_FILE_NAME 只写文件名（与 .inp 同目录）")
         check("NUMBER_OF_REPLICA 5" in saved_text
@@ -3758,9 +3760,10 @@ def main() -> int:
               "保存的输入仍是 5 个 &REPLICA / NUMBER_OF_REPLICA 5")
         saved_list = [generate.w_replicas.item(i).text()
                       for i in range(generate.w_replicas.count())]
-        check(saved_list == [str(saved_dir / f"react_idpp-{n:02d}.xyz")
+        check(saved_list == [str(saved_dir / f"waterneb-{n:02d}.xyz")
                              for n in range(1, 6)],
               "保存后镜像列表换成目标文件夹里的路径")
+        generate.w_project.clear()
         generate.w_out.clear()
         generate.refresh()
 
