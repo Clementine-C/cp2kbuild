@@ -1963,26 +1963,26 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         "     L 2\n     U_MINUS_J [eV] 4.0\n    &END DFT_PLUS_U\n"
         "   &END KIND\n  &END SUBSYS\n&END FORCE_EVAL")
 
-    def _plus_levels(body: str, code: str) -> list[str]:
+    def _levels(body: str, code: str) -> list[str]:
         from cp2kbuild.parser import parse_input
         parsed = parse_input(body)
         return [d.level for d in validator.run(parsed.sections,
                                                parsed.directives)
                 if d.code == code]
 
-    if _plus_levels(lowdin_kpoints, "plus-u-lowdin-kpoints") == ["error"]:
+    if _levels(lowdin_kpoints, "plus-u-lowdin-kpoints") == ["error"]:
         print("  ok   DFT+U 的 LOWDIN + k 点 → error（CP2K 直接中止）")
     else:
         failures += 1
         print("  FAIL DFT+U 的 LOWDIN + k 点没报 error")
     no_method = lowdin_kpoints.replace("  PLUS_U_METHOD LOWDIN\n", "")
-    if not _plus_levels(no_method, "plus-u-lowdin-kpoints"):
+    if not _levels(no_method, "plus-u-lowdin-kpoints"):
         print("  ok   DFT+U 默认 MULLIKEN + k 点：不报 LOWDIN 的错")
     else:
         failures += 1
         print("  FAIL 默认 MULLIKEN 配 k 点被误报")
     zero_u = no_method.replace("U_MINUS_J [eV] 4.0", "U_MINUS_J 0.0")
-    if _plus_levels(zero_u, "plus-u-zero") == ["warning"]:
+    if _levels(zero_u, "plus-u-zero") == ["warning"]:
         print("  ok   DFT+U 的 U_MINUS_J 是 0 → warning（修正项为 0）")
     else:
         failures += 1
@@ -2028,19 +2028,19 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         " &SUBSYS\n   &CELL\n    ABC 5 5 5\n   &END CELL\n   &COORD\n"
         "    Si 0 0 0\n   &END COORD\n   &KIND Si\n    BASIS_SET DZVP\n"
         "    POTENTIAL GTH-PBE\n   &END KIND\n  &END SUBSYS\n&END FORCE_EVAL")
-    if _plus_levels(print_body, "plus-u-print-without-dft-u") == ["info"]:
+    if _levels(print_body, "plus-u-print-without-dft-u") == ["info"]:
         print("  ok   手写输入里只有 &PRINT/&PLUS_U、没有 &DFT_PLUS_U → info")
     else:
         failures += 1
         print("  FAIL 只有 PLUS_U 打印键没有 DFT+U 时没提示")
-    if _plus_levels(print_body.replace("QS_SCF 1", "QS_SCF 0"),
+    if _levels(print_body.replace("QS_SCF 1", "QS_SCF 0"),
                     "plus-u-print-each-zero") == ["warning"]:
         print("  ok   &PRINT/&PLUS_U 的 EACH QS_SCF 0 → warning"
               "（ADD_LAST 对这个键没用）")
     else:
         failures += 1
         print("  FAIL EACH QS_SCF 0 时没提示 PLUS_U 表不会打")
-    if not _plus_levels(print_body, "plus-u-print-each-zero"):
+    if not _levels(print_body, "plus-u-print-each-zero"):
         print("  ok   EACH QS_SCF 1 时不报这个 warning")
     else:
         failures += 1
@@ -2052,17 +2052,67 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
         "    &END DFT_PLUS_U\n   &END KIND\n")
     low_level_body = ("&GLOBAL\n PRINT_LEVEL LOW\n&END GLOBAL\n" + dftu_body)
     medium_level_body = ("&GLOBAL\n PRINT_LEVEL MEDIUM\n&END GLOBAL\n" + dftu_body)
-    if _plus_levels(low_level_body, "plus-u-print-low-level") == ["warning"]:
+    if _levels(low_level_body, "plus-u-print-low-level") == ["warning"]:
         print("  ok   PRINT_LEVEL LOW + &PRINT/&PLUS_U → warning"
               "（dft_plus_u.F 的表要 print_level > low_print_level）")
     else:
         failures += 1
         print("  FAIL PRINT_LEVEL LOW 时没提示 PLUS_U 的表不会打")
-    if not _plus_levels(medium_level_body, "plus-u-print-low-level"):
+    if not _levels(medium_level_body, "plus-u-print-low-level"):
         print("  ok   PRINT_LEVEL MEDIUM 时不报这个 warning")
     else:
         failures += 1
         print("  FAIL PRINT_LEVEL MEDIUM 时误报")
+
+    # ---- NEB：NUMBER_OF_REPLICA > &REPLICA 段数 = CP2K 自动线性插值 --------- #
+    neb_body = (
+        "&GLOBAL\n RUN_TYPE BAND\n PROJECT_NAME t\n&END GLOBAL\n"
+        "&FORCE_EVAL\n METHOD QUICKSTEP\n &DFT\n  BASIS_SET_FILE_NAME x\n"
+        "  POTENTIAL_FILE_NAME y\n &END DFT\n &SUBSYS\n  &CELL\n"
+        "   ABC 10 10 10\n  &END CELL\n  &COORD\n   O 0 0 0\n  &END COORD\n"
+        " &END SUBSYS\n&END FORCE_EVAL\n&MOTION\n &BAND\n  BAND_TYPE CI-NEB\n"
+        "  NUMBER_OF_REPLICA {n}\n"
+        "  &REPLICA\n   COORD_FILE_NAME a.xyz\n  &END REPLICA\n"
+        "  &REPLICA\n   COORD_FILE_NAME b.xyz\n  &END REPLICA\n"
+        " &END BAND\n&END MOTION")
+    if _levels(neb_body.format(n=7), "neb-replica-interpolated") == ["info"]:
+        print("  ok   NUMBER_OF_REPLICA 7 + 2 个 &REPLICA → info"
+              "（CP2K 用线性二分自动插值补 5 个中间镜像）")
+    else:
+        failures += 1
+        print("  FAIL 自动插值（声明数大于段数）没被认成正常用法")
+    if _levels(neb_body.format(n=1), "neb-replica-too-many") == ["error"]:
+        print("  ok   NUMBER_OF_REPLICA 1 + 2 个 &REPLICA → error"
+              "（CP2K CPASSERT(input_nr_replica <= neb_nr_replica) 中止）")
+    else:
+        failures += 1
+        print("  FAIL 声明数小于段数时没报 error")
+    if (not _levels(neb_body.format(n=2), "neb-replica-interpolated")
+            and not _levels(neb_body.format(n=2), "neb-replica-too-many")):
+        print("  ok   NUMBER_OF_REPLICA 与段数相等时不吭声")
+    else:
+        failures += 1
+        print("  FAIL 数目相等时误报")
+    neb_interp = render_document(
+        build(Spec(task="neb", structure=silicon, replicas=7,
+                   replica_files=["a.xyz", "b.xyz"]), index).sections,
+        title="t", notes=[])
+    neb_plain = render_document(
+        build(Spec(task="neb", structure=silicon, replicas=2,
+                   replica_files=["a.xyz", "b.xyz"]), index).sections,
+        title="t", notes=[])
+    if ("NUMBER_OF_REPLICA 7" in neb_interp
+            and sum(1 for line in neb_interp.splitlines()
+                    if line.strip() == "&REPLICA") == 2
+            and "stepwise linear bisection" in neb_interp
+            and "NUMBER_OF_REPLICA 2" in neb_plain
+            and sum(1 for line in neb_plain.splitlines()
+                    if line.strip() == "&REPLICA") == 2):
+        print("  ok   NEB 生成：--replicas 7 + 2 个镜像文件 → NUMBER_OF_REPLICA 7、"
+              "只写 2 个 &REPLICA（其余交给 CP2K 插值）")
+    else:
+        failures += 1
+        print("  FAIL NEB 自动插值的输入没写对")
 
     # ---- UKS 关闭时磁矩不写进输入（CP2K 的闭壳层不读 MAGNETIZATION）------ #
     closed = Spec(task="energy", structure=water, vacuum=12.0,

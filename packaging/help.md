@@ -2,7 +2,7 @@
 
 鼠标悬浮在界面上任意「?」上就会显示下面这些内容；带手册链接的「?」还可以点击直接打开对应的手册页。
 
-共 227 条。
+共 228 条。
 
 ## 结构
 
@@ -2538,9 +2538,25 @@ NEB 变体：
 按 反应物 → 中间态 → 产物 的顺序给出至少 5 个镜像，每个都是完整坐标文件（带晶胞）。
 镜像是**线性插值**出的初始猜测，不是越多越好：5–9 个通常够，路径复杂再加。
 每个镜像都要有晶胞，否则会落进默认的 1 Å 立方体（校验器会拦这个）。
+**不用把所有镜像都给出来**：只要给出两端（或几个锚点），把上面的「总镜像数 NUMBER_OF_REPLICA」设成大于文件数，CP2K 就会自动把缺少的中间镜像用**线性二分**插值补齐（`neb_utils.F`：每一步找距离最大的相邻镜像并把新镜像放在两者坐标的中点，重复到数目够；也可用 `--replicas N`）。
+这就是 2026.2 的「自动插值」——是**线性插值**，不是 IDPP。IDPP（`&MOTION/&BAND/INTERPOLATION_METHOD LI_IDPP / S_IDPP`）只在 CP2K trunk（2026-11 的 PR #6570/#6612）里有，2026.2 没有这个关键字。
+注意：&REPLICA 段数**多于** NUMBER_OF_REPLICA 时 CP2K 直接中止（`CPASSERT(input_nr_replica <= neb_nr_replica)`）；校验器把这种写发当成 error、把「总镜像数多于文件数」当成正常插值（info）。
 生成输入时可以直接用 examples 里的文件先试通流程。
 
 手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/MOTION/BAND/REPLICA.html#CP2K_INPUT.MOTION.BAND.REPLICA.COORD_FILE_NAME>
+
+## neb_replicas
+
+*标识*：`neb_replicas`
+
+`&MOTION/&BAND/NUMBER_OF_REPLICA`：BAND 跑多少个镜像（**含两个端点**）。
+• 留空（「= 镜像文件数」）= 写成的数目就是上面镜像列表的个数（默认行为）；
+• **大于镜像文件数**：CP2K 把缺少的中间镜像**自动插值**补上——2026.2 是「迭代二分 + 相邻坐标取平均」的**线性**插值（`neb_utils.F`：`NEB| Interpolating ... missing replica by stepwise bisection of distance`），不需要你先生成那些结构文件；
+• **小于镜像文件数**：CP2K 的 `CPASSERT(input_nr_replica <= neb_nr_replica)` 会中止（校验器 error `neb-replica-too-many`）；
+• 5–9 个（含端点）通常够看势垒形状；精确势垒要更多并做收敛测试；
+• 插值只是初始猜测，真正的势垒由 NEB 优化决定；线性插值在两个构型差别大时可能让原子靠太近（→ 需要 IDPP 的场合），但 2026.2 没有 IDPP，可以先用更多锚点镜像（手工或 ASE 的 `idpp_interpolate` 生成）规避。
+
+手册：<https://manual.cp2k.org/cp2k-2026_2-branch/CP2K_INPUT/MOTION/BAND.html#CP2K_INPUT.MOTION.BAND.NUMBER_OF_REPLICA>
 
 ## 待校验文件
 

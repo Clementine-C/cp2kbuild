@@ -861,6 +861,7 @@ PREVIEW_PATH_FALLBACKS = {
     "motion_forces_print": "MOTION/PRINT/FORCES",
     "motion_forces_format": "MOTION/PRINT/FORCES/FORMAT",
     "motion_forces_unit": "MOTION/PRINT/FORCES/UNIT",
+    "replicas": "MOTION/BAND/NUMBER_OF_REPLICA",
     "print_mulliken": "FORCE_EVAL/DFT/PRINT/MULLIKEN",
     "print_dipole": "FORCE_EVAL/DFT/PRINT/DIPOLE",
     "print_plus_u": "FORCE_EVAL/DFT/PRINT/PLUS_U",
@@ -2080,6 +2081,13 @@ class GenerateTab(QWidget):
             self.w_k_spring.setValue(0.05)
             form_row(form, "band_type", "NEB 类型", self.w_band_type)
             form_row(form, "k_spring", "弹簧常数", self.w_k_spring)
+            self.w_neb_replicas = QSpinBox()
+            self.w_neb_replicas.setRange(0, 999)
+            self.w_neb_replicas.setValue(0)
+            self.w_neb_replicas.setSpecialValueText("= 镜像文件数")
+            self.w_neb_replicas.setSuffix(" 个")
+            form_row(form, "neb_replicas", "总镜像数 NUMBER_OF_REPLICA",
+                     self.w_neb_replicas)
 
             self.w_replicas = QListWidget()
             self.w_replicas.setMaximumHeight(110)
@@ -2098,7 +2106,9 @@ class GenerateTab(QWidget):
             holder_layout.addLayout(buttons)
             form_row(form, "replicas", "镜像文件", holder)
             note = QLabel("按顺序给出 5 个以上镜像（反应物→产物）。NEB 需要晶胞，"
-                          "请在上面填「真空层」或「晶胞」。")
+                          "请在上面填「真空层」或「晶胞」。总镜像数 > 镜像文件数时，"
+                          "CP2K 会把缺少的中间镜像用线性二分（相邻镜像取平均）"
+                          "自动插值补上；IDPP 插值只在 CP2K trunk，2026.2 没有。")
             note.setWordWrap(True)
             note.setStyleSheet("color:#5d6d7e;")
             form.addRow(note)
@@ -2376,7 +2386,8 @@ class GenerateTab(QWidget):
             "pdos_broaden_type": self.w_pdos_broaden_type,
             "band_type": self.w_band_type,
             "k_spring": self.w_k_spring,
-            "replicas": self.w_replicas,
+            "replicas": self.w_neb_replicas,
+            "replica_files": self.w_replicas,
         }
         if hasattr(self, "w_print_forces"):
             widgets["print_forces"] = self.w_print_forces
@@ -6169,6 +6180,7 @@ class GenerateTab(QWidget):
         self.w_pdos_broaden_type.setCurrentText("GAUSSIAN")
         self.w_band_type.setCurrentText(BAND_TYPES[0])
         self.w_k_spring.setValue(0.05)
+        self.w_neb_replicas.setValue(0)
         # the NEB image list is kept: like the structure file it says *which*
         # system, not how to compute it
         self.schedule()
@@ -6551,7 +6563,9 @@ class GenerateTab(QWidget):
             spec.k_spring = self.w_k_spring.value()
             spec.replica_files = [self.w_replicas.item(i).text()
                                   for i in range(self.w_replicas.count())]
-            spec.replicas = len(spec.replica_files)
+            # 0 = "same as the number of files"; larger lets CP2K interpolate
+            spec.replicas = (self.w_neb_replicas.value()
+                             or len(spec.replica_files))
         return spec
 
     def _apply_md_spec(self, spec: Spec) -> None:

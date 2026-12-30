@@ -3118,7 +3118,16 @@ def band_section(spec: Spec) -> Section:
     band = Section("BAND", comment="nudged elastic band")
     band_type = spec.band_type.upper()
     band.set("BAND_TYPE", band_type)
-    band.set("NUMBER_OF_REPLICA", int(spec.replicas or len(spec.replica_files)))
+    declared = int(spec.replicas or len(spec.replica_files))
+    if spec.replica_files and declared > len(spec.replica_files):
+        number_comment = (
+            f"NUMBER_OF_REPLICA {declared} > the {len(spec.replica_files)} "
+            "&REPLICA blocks: CP2K fills the missing images itself by stepwise "
+            "linear bisection (average of the widest adjacent pair, neb_utils.F; "
+            "2026.2 has no IDPP - that only exists in CP2K trunk)")
+    else:
+        number_comment = "number of images, endpoints included"
+    band.set("NUMBER_OF_REPLICA", declared, comment=number_comment)
     band.set("K_SPRING", float(spec.k_spring))
     band.set("ROTATE_FRAMES", True)
     # only CI-NEB has a dedicated sub-block; every other type is configured

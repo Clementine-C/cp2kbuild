@@ -959,7 +959,11 @@ def add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--replica", action="append", default=[], metavar="XYZ",
                         help="NEB: one reactant/product/intermediate image file")
     parser.add_argument("--replicas", type=int, default=0,
-                        help="NEB: number of images (default: from --replica)")
+                        help="NEB: NUMBER_OF_REPLICA, endpoints included (default: "
+                             "the number of --replica files). Larger than the file "
+                             "count makes CP2K interpolate the missing images by "
+                             "stepwise linear bisection (2026.2; IDPP is CP2K "
+                             "trunk-only). Smaller than the file count aborts in CP2K")
     parser.add_argument("--k-spring", type=float, default=0.05)
     parser.add_argument("--print-level", default="MEDIUM",
                         choices=["SILENT", "LOW", "MEDIUM", "HIGH", "DEBUG"])

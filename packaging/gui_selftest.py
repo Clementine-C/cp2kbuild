@@ -299,6 +299,7 @@ def main() -> int:
         generate.w_kgrid.clear()
         generate.w_lattice.setCurrentIndex(0)
         generate.w_replicas.clear()
+        generate.w_neb_replicas.setValue(0)
         # the 元动力学 block is on the MD page but feeds the same Spec: leaving it
         # switched on would leak into every case below
         reset_metadyn()
@@ -3622,6 +3623,35 @@ def main() -> int:
             args += ["--replica", path]
         args.append("--stdout")
         compare(f"「恢复默认」{task}", args)
+
+    # ------------------------------------------------------------------ #
+    # NEB：总镜像数 NUMBER_OF_REPLICA —— 大于文件数时由 CP2K 自动线性插值
+    # ------------------------------------------------------------------ #
+    print("\n== NEB：总镜像数 / CP2K 自动插值 ==")
+    reset_gui()
+    generate.load_from_path(WATER)
+    set_task("neb")
+    neb_files = [str(ROOT / "examples" / f"water_{i}.xyz") for i in (1, 5)]
+    generate.w_replicas.clear()
+    for path in neb_files:
+        generate.w_replicas.addItem(path)
+    pump(300)
+    check(generate.w_neb_replicas.value() == 0
+          and "镜像文件数" in generate.w_neb_replicas.specialValueText(),
+          "总镜像数默认 0 = 用镜像文件数")
+    check("NUMBER_OF_REPLICA 2" in gui_text(),
+          "不设总镜像数时写 NUMBER_OF_REPLICA 2（= 文件数）")
+    generate.w_neb_replicas.setValue(7)
+    pump(300)
+    interp_text = gui_text()
+    check("NUMBER_OF_REPLICA 7" in interp_text
+          and sum(1 for line in interp_text.splitlines()
+                  if line.strip() == "&REPLICA") == 2,
+          "总镜像数 7 + 2 个文件 → 只写 2 个 &REPLICA，中间 5 个由 CP2K 线性插值")
+    compare("NEB 总镜像数 7 + 2 个镜像文件",
+            ["new", "--task", "neb", "--structure", WATER, "--vacuum", "12",
+             "--replica", neb_files[0], "--replica", neb_files[1],
+             "--replicas", "7", "--stdout"])
 
     # ------------------------------------------------------------------ #
     # the preview must refresh on its own: nobody calls refresh() here, the

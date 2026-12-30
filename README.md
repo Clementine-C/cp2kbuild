@@ -1119,10 +1119,10 @@ cp2kbuild-gui-2026.2.exe                :: 打包后的 exe，双击即可
 
 **「保存」/「复制」/「恢复默认」固定在左栏底部**（另一个真实反馈："这三个按钮能固定住吗"）。它们以前在滚动区**里面**、排在整张表单的最后，参数一多、窗口一矮就得先滚到底才能点；现在它们是滚动区外面的动作栏，表单怎么滚都不动。同一轮还修了"左栏有时候显示不完全"：面板需要 **710 px**，而默认栏位 700 px 减去竖滚动条只剩 **686 px**，于是横向滚动条一直在、每行右端被藏住。现在初始宽度是**算出来的**（`form_host.minimumSizeHint()` + 滚动条 + 余量，见 `GenerateTab._needed_form_width`），并把几处"一行塞太多控件"的地方改窄了：`&EACH`/`ADD_LAST` 那两行（九个控件要 650 px）改成**每行两段**、表格不再按列宽和向父面板要宽度（表格要 720 px 的列宽是自己横向滚动的事，`ExcelTable.minimumSizeHint` 覆写成 260）、按钮排成两行、几个长标签搬进「?」。自测里现在钉住了这件事：四种状态下都要求"视口 ≥ 内容最小宽度且没有横向滚动条"，并断言动作栏不在滚动区里、滚到顶或底位置不变。
 
-**每个参数旁边都有一个「?」**（共 247 个），鼠标悬浮显示这个参数该选什么、典型值是多少、最常见的坑是什么。
+**每个参数旁边都有一个「?」**（共 248 个），鼠标悬浮显示这个参数该选什么、典型值是多少、最常见的坑是什么。
 提示**只挂在「?」上**：悬浮输入框、下拉框、按钮本身不会弹出任何东西——否则那一条长提示会正好盖住你要填的那几个框。例如 CUTOFF 会告诉你"这是最需要自己收敛的参数，SZV≈350、DZVP≈400、TZVP≈600"，色散会告诉你"分子晶体/吸附/层状材料必须加，不加会算成几乎没有结合"。
 
-其中 158 个「?」**可以直接点击**打开对应的手册页（`&FORCE_EVAL/DFT/MGRID/CUTOFF` 之类），因为帮助里写的手册位置是拿内置手册数据库核对过的——写错会 404，所以自测里有一条专门检查这个。
+其中 159 个「?」**可以直接点击**打开对应的手册页（`&FORCE_EVAL/DFT/MGRID/CUTOFF` 之类），因为帮助里写的手册位置是拿内置手册数据库核对过的——写错会 404，所以自测里有一条专门检查这个。
 
 **外观（2026-11 一轮整理）**：`gui.py` 里那张样式表统一定义了控件的观感——
 输入框/下拉框圆角 + 聚焦时蓝色描边（灰掉时浅底浅字，一眼能看出"现在用不上"），
@@ -1868,7 +1868,7 @@ python -m cp2kbuild validate job.inp --json      :: 机器可读
 | k 点需要周期性 | 非周期晶胞配 `&KPOINTS` |
 | `RUN_TYPE` 与 `&MOTION` | `RUN_TYPE GEO_OPT` 却没写 `&MOTION &GEO_OPT`（会用默认优化器，给提示）；`RUN_TYPE ENERGY` 配了 `&MOTION &MD`（会被静默忽略 → 警告） |
 | MD 系综 | `NVT`/`NPT_I`/`NPT_F`/`NPE_*` 缺 `&THERMOSTAT`；改变晶胞的系综缺 `&BAROSTAT`；`TIMESTEP` 过大；`GLE` 缺 S/A 矩阵 |
-| NEB | `NUMBER_OF_REPLICA` 与 `&REPLICA` 块数不符；image 少于 3 个；**整份输入没有 `&CELL`**（每个镜像会被塞进默认的 1 Å 立方体） |
+| NEB | `NUMBER_OF_REPLICA` **小于** `&REPLICA` 块数 → **error**（CP2K `CPASSERT(input_nr_replica <= neb_nr_replica)` 会中止）；**大于**块数 → **info**（CP2K 用线性二分自动插值补中间镜像，见下）；image 少于 3 个（警告）；**整份输入没有 `&CELL`**（每个镜像会被塞进默认的 1 Å 立方体） |
 | 色散泛函一致性 | `REFERENCE_FUNCTIONAL` 与 `&XC_FUNCTIONAL` 不一致 |
 | `&COORD` 与 `COORD_FILE_NAME` 同时存在 | 提示冲突 |
 | 空 `&CELL` | 只有 `MULTIPLE_UNIT_CELL` 没有 `ABC` → 警告（CP2K 回退到 1 Å 立方体） |
@@ -1920,7 +1920,7 @@ python -m cp2kbuild keyword --section FORCE_EVAL/DFT/SCF --all
 - **MD**：`--ensemble {NVE,NVT,NPT_I,NPT_F,NPE_I,NPE_F,LANGEVIN,MSST,ISOKIN}`，`--thermostat {NOSE,CSVR,GLE,AD_LANGEVIN,NONE}`；NOSE/CSVR 自动带 `TIMECON`，GLE 会提示需要自己提供 S/A 矩阵；改变晶胞的系综自动加 `&BAROSTAT`。`--seed` 写进 `&GLOBAL SEED` 保证初速度可复现。
 - **色散**：`--dispersion d3bj` 生成完整的 `&VDW_POTENTIAL / &PAIR_POTENTIAL`，并自动填入与泛函一致的 `REFERENCE_FUNCTIONAL`。
 - **能带**：写的是 `RUN_TYPE ENERGY` + `&DFT/&PRINT/&BAND_STRUCTURE` + 按晶格类型自动给出的高对称路径（`cub/fcc/bcc/hex/tet/orc`），坐标用 `UNITS B_VECTOR`；同时给出 SCF 用的 Monkhorst-Pack 网格（默认按 ~20 Å 一个 k 点估算，可用 `--kpoint-grid 1 1 1` 覆盖）。
-- **NEB**：`RUN_TYPE BAND` + `&MOTION &BAND`（`CI-NEB` / `IT-NEB` / `B-NEB` / `D-NEB` / `SM` / `EB`）+ `&REPLICA` 列表 + 收敛判据；没给结构时会从第一个镜像文件推断晶胞和元素，仍无晶胞则明确警告。**CP2K 的 `RUN_TYPE BAND` 指的就是这条 NEB 过渡态搜索，不是能带**（`cp2k_runs.F` 里 `CASE (do_band)` 调的是 `neb`）；界面任务下拉框现在直接写「能带结构（RUN_TYPE ENERGY）」和「过渡态 NEB（RUN_TYPE BAND）」，能带页上也有这句提示。
+- **NEB**：`RUN_TYPE BAND` + `&MOTION &BAND`（`CI-NEB` / `IT-NEB` / `B-NEB` / `D-NEB` / `SM` / `EB`）+ `&REPLICA` 列表 + 收敛判据；没给结构时会从第一个镜像文件推断晶胞和元素，仍无晶胞则明确警告。**CP2K 的 `RUN_TYPE BAND` 指的就是这条 NEB 过渡态搜索，不是能带**（`cp2k_runs.F` 里 `CASE (do_band)` 调的是 `neb`）；界面任务下拉框现在直接写「能带结构（RUN_TYPE ENERGY）」和「过渡态 NEB（RUN_TYPE BAND）」，能带页上也有这句提示。**自动插值**：2026.2 也能「只给端点、让 CP2K 自己补中间镜像」——把 `NUMBER_OF_REPLICA`（界面「总镜像数」、`--replicas N`）写得比 `&REPLICA` 段数多，`neb_utils.F` 会用**迭代二分 + 相邻坐标取平均**的线性插值补上（每一步把新镜像放在距离最大的相邻对中点）；这只是初始猜测，**不是 IDPP**。IDPP（`&MOTION/&BAND/INTERPOLATION_METHOD LI_IDPP / S_IDPP`）是 CP2K trunk 2026-11 才合入的（PR #6570/#6612），2026.2 没有这个关键字（写了会被 CP2K 当未知关键字拒绝、校验器也会报 `unknown-keyword`）。
 - **态密度（PDOS）**：同样写 `RUN_TYPE ENERGY`——**PDOS 也没有自己的 RUN_TYPE**；区别只在打印键：`&DFT/&PRINT/&DOS/&PDOS`（2026.2；2025.1 在 `&DFT/&PRINT/&PDOS` 下），SCF 用共享的 `&KPOINTS` 网格。界面任务下拉框写「态密度 PDOS（RUN_TYPE ENERGY）」。
 - **`&PRINT`**：默认只开必要的输出（力、偶极、轨迹），避免几百 MB 的 cube 文件。周期性体系不出偶极。
 - **`&PRINT` 的段参数是"打印等级"枚举，不是逻辑值**：写 `&FORCES ON`（不是 `&FORCES T`）。
@@ -2214,7 +2214,7 @@ legacy/           已归档的旧实现（旧的 scan/converge 与它的假扫�
 | 「提示」级别的措辞 | 三个同族提示（`keyword-alias` / `keyword-underscore-dash` / `legacy-keyword`）改成**中文 + 明确说"不用改"**，并在「建议」里给出下一步（手册里的关键字名、`cp2kbuild keyword <名字>`）。起因是用户反馈：工具自己生成的 `&TOPOLOGY` 写的是 `CONNECTIVITY`（CP2K 回归测试里 842 次 vs `CONN_FILE_FORMAT` 33 次，短写法才是常见写法），于是每次校验自己的输出都会冒出两行英文提示，看着像出了问题 | 全部通过 |
 | 行尾策略 | `new`/`scan`/`*_run.sh`/`*_analyse.sh`/`.ssv`/GUI 保存的文件一律 LF（shell 脚本在 Linux 上必须 LF，CRLF 的 shebang 会直接 `not found`） | 全部 LF |
 | 截断能脚本（真跑） | 用真 `sh`：过 `sh -n`；`cutoff_inputs.sh` 生成每个参数点目录且值换对；假 `mpirun`/`cp2k` 桩跑 `cutoff_run.sh`；`cutoff_analyse.sh` 写出能量随 CUTOFF 变化的 `cutoff_data.ssv`（含每档网格点数、表头保持教程格式）；第 2 步填好 CUTOFF 后一路跑通、没填时拒绝运行；**并逐个目录解析生成的输入，断言第 2 步扫的是 REL_CUTOFF、CUTOFF 保持固定、且没有活着的 `&EXT_RESTART`**（前一条以前没查，漏掉了两行 `sed` 写反的 bug） | 全部通过 |
-| 界面帮助 | 247 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
+| 界面帮助 | 248 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
 | SCF 路线的联动界面 | OT/对角化两块按实际路线显示或隐藏；`ADDED_MOS`、`&MIXING`、`ENERGY_GAP`、`SAFE_DIIS`、`STEPSIZE` 的灰显条件逐条断言（换预条件子/最小化器/线搜索就跟着变）；下拉框里的取值逐个对照手册枚举，多一个就报错 | 全部通过 |
 | Poisson × 周期性 | 11 组「求解器 × 周期性」的判定（`PERIODIC`/`MT`/`MULTIPOLE`/`ANALYTIC`/`WAVELET` 各自的适用范围，依据手册里每个取值的说明）；界面下拉框在每种周期性下都只提供允许的求解器（4 种周期性逐个断言）；不写求解器时不管（CP2K 默认 PERIODIC，官方语料里 238 个输入就这么写） | 全部通过 |
 | 中文对照层 | 112 条中文说明指向的手册位置全部真实存在；6 组中文查询都能命中预期关键字；术语能从英文原文中抽出 | 全部通过 |

@@ -2159,13 +2159,28 @@ class Validator:
                 )
             replicas = len(band.subsections("REPLICA"))
             declared = _as_int(band.get("NUMBER_OF_REPLICA", replicas), replicas)
-            band_type = str(band.get("BAND_TYPE", "IT-NEB")).upper()
-            if replicas and declared != replicas:
-                self._add("warning", "neb-replica-mismatch",
-                          f"NUMBER_OF_REPLICA 写的是 {declared}，"
-                          f"而 &REPLICA 段有 {replicas} 个",
+            if replicas and declared > replicas:
+                self._add("info", "neb-replica-interpolated",
+                          f"NUMBER_OF_REPLICA 是 {declared}，只给了 {replicas} 个 "
+                          "&REPLICA：CP2K 会用线性二分（相邻镜像坐标取平均）"
+                          "自动插值补齐中间镜像",
                           path="CP2K_INPUT/MOTION/BAND",
-                          hint="大多数 band 类型都是一个镜像一个 &REPLICA")
+                          hint="插值只是初始猜测：每一步找距离最大的相邻对、在中间"
+                               "插入两者坐标的平均值（neb_utils.F，"
+                               "`NEB| Interpolating ... by stepwise bisection of "
+                               "distance`）。2026.2 只有这种线性二分；IDPP"
+                               "（&MOTION/&BAND/INTERPOLATION_METHOD LI_IDPP / "
+                               "S_IDPP）只在 CP2K trunk（PR #6570/#6612）里有")
+            elif replicas and declared < replicas:
+                self._add("error", "neb-replica-too-many",
+                          f"NUMBER_OF_REPLICA 写的是 {declared}，但 &REPLICA 段有 "
+                          f"{replicas} 个：CP2K 会中止"
+                          "（`CPASSERT(input_nr_replica <= neb_nr_replica)`，"
+                          "neb_utils.F）",
+                          path="CP2K_INPUT/MOTION/BAND",
+                          hint="想让 CP2K 自动插值：NUMBER_OF_REPLICA 必须 ≥ "
+                               "&REPLICA 段数——镜像列表只留锚点（至少两端），"
+                               "把总镜像数写大")
             if declared < 3:
                 self._add("warning", "neb-too-few-images",
                           f"只有 {declared} 个镜像，画不出有意义的势垒",
