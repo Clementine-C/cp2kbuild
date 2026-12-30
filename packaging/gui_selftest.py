@@ -2055,6 +2055,45 @@ def main() -> int:
     check(not generate.w_import.isEnabled(),
           "xyz 结构文件没有参数可读，「读参数」保持不亮")
 
+    # ---- 读参数：NEB 的 &MOTION/&BAND -------------------------------- #
+    print("\n== 读参数：NEB 的 &MOTION/&BAND ==")
+    reset_gui()
+    neb_import_dir = Path(tempfile.mkdtemp(prefix="gui_import_neb_"))
+    neb_img1 = neb_import_dir / "img-01.xyz"
+    neb_img2 = neb_import_dir / "img-02.xyz"
+    neb_img1.write_text("3\nwater\nO 0 0 0\nH 1 0 0\nH -0.24 0.97 0\n",
+                        encoding="utf-8")
+    neb_img2.write_text("3\nwater 2\nO 0 0 0\nH 0 1 0\nH -0.97 -0.24 0\n",
+                        encoding="utf-8")
+    imported_neb = neb_import_dir / "neb.inp"
+    imported_neb.write_text(cli_text([
+        "new", "--task", "neb", "--structure", SILICON,
+        "--replica", str(neb_img1), "--replica", str(neb_img2),
+        "--replicas", "7", "--band-type", "IT-NEB", "--k-spring", "0.08",
+        "--project", "nebimp", "--stdout"]), encoding="utf-8")
+    generate.load_from_path(str(imported_neb))
+    pump(120)
+    check(generate.w_import.isEnabled(), "NEB 输入载入后「读参数」可以点")
+    generate.w_import.click()
+    pump(120)
+    check(generate.task_combo.currentData() == "neb",
+          f"读参数把任务读成 NEB：{generate.task_combo.currentData()}")
+    check(generate.w_band_type.currentText() == "IT-NEB"
+          and abs(generate.w_k_spring.value() - 0.08) < 1e-9
+          and generate.w_neb_replicas.value() == 7,
+          "NEB 的 BAND_TYPE / K_SPRING / NUMBER_OF_REPLICA 读回控件")
+    neb_list = [generate.w_replicas.item(i).text()
+                for i in range(generate.w_replicas.count())]
+    check([Path(item).name for item in neb_list] == ["img-01.xyz", "img-02.xyz"],
+          f"&REPLICA 的 COORD_FILE_NAME 读回「镜像文件」列表：{neb_list}")
+    check("NEB 镜像文件" in generate.import_info.text(),
+          "读参数结果里列出「NEB 镜像文件」")
+    compare("NEB 读参数之后生成的输入 == 同一套参数的命令行",
+            ["new", "--task", "neb", "--structure", str(imported_neb),
+             "--replica", str(neb_img1), "--replica", str(neb_img2),
+             "--replicas", "7", "--band-type", "IT-NEB", "--k-spring", "0.08",
+             "--project", "nebimp", "--stdout"])
+
     # ------------------------------------------------------------------ #
     # loading a -1.restart as the structure leaves section 6 alone on purpose
     # ------------------------------------------------------------------ #
@@ -3669,7 +3708,7 @@ def main() -> int:
                             encoding="utf-8")
         product.write_text("3\nwater rotated\nO 0 0 0\nH 0 1 0\nH -0.97 -0.24 0\n",
                            encoding="utf-8")
-        generate.w_out.clear()
+        generate.w_out.setText(str(_idpp_dir / "neb.inp"))
         generate.load_from_path(WATER)
         set_task("neb")
         generate.w_project.setText("waterneb")
@@ -3714,6 +3753,8 @@ def main() -> int:
               and sum(1 for line in text.splitlines()
                       if line.strip() == "&REPLICA") == 5,
               "生成的 NEB 输入有 5 个 &REPLICA、NUMBER_OF_REPLICA 5")
+        # 输出文件清掉后 GUI 的输出目录和工作目录一致（CLI --stdout 也是这样）
+        generate.w_out.clear()
         compare("IDPP 生成的 5 个镜像",
                 ["new", "--task", "neb", "--structure", WATER, "--vacuum", "12",
                  "--project", "waterneb"]
@@ -3763,6 +3804,9 @@ def main() -> int:
         check(saved_list == [str(saved_dir / f"waterneb-{n:02d}.xyz")
                              for n in range(1, 6)],
               "保存后镜像列表换成目标文件夹里的路径")
+        check(not any((_idpp_dir / f"waterneb-{n:02d}.xyz").exists()
+                      for n in range(1, 6)),
+              "IDPP 生成的镜像是移动过去的：原目录不留副本")
         generate.w_project.clear()
         generate.w_out.clear()
         generate.refresh()

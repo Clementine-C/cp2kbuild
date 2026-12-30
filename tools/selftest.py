@@ -247,6 +247,10 @@ def part1_import(index: DataIndex, db=None) -> int:
             task="energy", structure=water, method="FIST", mm_route="PAIR",
             mm_lj=[MmLennardJones(["Ar", "Ar"], 0.2379, 3.405, 10.0)],
             mm_charges=[("Ar", 0.0)])),
+        ("NEB（IT-NEB，3 个镜像文件 + NUMBER_OF_REPLICA 7）", dict(
+            task="neb", structure=silicon, band_type="IT-NEB", k_spring=0.08,
+            replicas=7,
+            replica_files=["img-01.xyz", "img-02.xyz", "img-03.xyz"])),
         ("k 点 + 立方体 + 固定原子", dict(
             task="geo_opt", structure=silicon, kpoint_grid=(6, 6, 6),
             kpoint_full_grid=True, kpoint_verbose=True, kpoint_gamma_centered=True,

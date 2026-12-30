@@ -1258,6 +1258,10 @@ class GenerateTab(QWidget):
         self._bulk_changing = False
         self._badge_cache: dict[QWidget, HelpBadge] = {}
         self._badge_base: dict[HelpBadge, str] = {}
+        #: paths (resolved) of the NEB images the IDPP button wrote: when the
+        #: input is saved somewhere else those are moved there instead of
+        #: being copied, so no duplicate is left behind
+        self._idpp_generated: set[str] = set()
 
         self.setAcceptDrops(True)
         self._build_ui()
@@ -5393,6 +5397,11 @@ class GenerateTab(QWidget):
             # the input goes into the directory of 「输出文件」; the image files
             # belong there, not next to the reactant
             out_dir = Path(typed_out).parent
+        else:
+            # no output file chosen yet: the save dialog would open in the last
+            # output directory - put the images there instead of next to the
+            # reactant, where the input is not going to be saved
+            out_dir = Path(self._start_directory("last_output_dir"))
         # the same prefix as PROJECT_NAME, like CP2K's own output files
         prefix = self.project_name()
         width = max(2, len(str(images)))
@@ -5423,6 +5432,10 @@ class GenerateTab(QWidget):
         self.w_replicas.clear()
         for path in targets:
             self.w_replicas.addItem(str(path))
+        # remember which images this tool wrote: a save to another directory
+        # moves them there (copy + delete the original) instead of leaving a
+        # duplicate behind
+        self._idpp_generated = {str(path.resolve()) for path in targets}
         # the list now holds every image, so 0 (= same as the file count) is
         # the right NUMBER_OF_REPLICA again
         self.w_neb_replicas.setValue(0)
@@ -5444,8 +5457,10 @@ class GenerateTab(QWidget):
         may still pick another directory, so every existing image that is not
         there yet is copied into the input's directory and the list is
         updated to the copies (band_section then writes bare names for files
-        next to the input).  Returns False when the user would not overwrite a
-        same-named file with different content.
+        next to the input).  Images the IDPP button wrote are *moved* (the
+        original is deleted): they were only staged, not a second copy to
+        keep.  Returns False when the user would not overwrite a same-named
+        file with different content.
         """
         if self.task_combo.currentData() != "neb":
             return True
@@ -5467,6 +5482,25 @@ class GenerateTab(QWidget):
                 self.status.emit("已取消保存：目标文件夹里有同名的镜像文件")
                 return False
         result = copy_replicas(files, target, overwrite=bool(conflicts))
+        # images the IDPP button wrote are *moved*: once they sit next to the
+        # input, the originals are deleted (a plain copy would keep a second
+        # set in the directory they were generated in - the IDPP button's
+        # directory is only a staging place).  Images the user added by hand
+        # are copied, never deleted.
+        previous = {str(Path(p).resolve()) for p in files}
+        tracked = previous & self._idpp_generated
+        for original, new_path in zip(files, result.paths):
+            if (str(Path(original).resolve()) in tracked
+                    and Path(new_path).resolve() != Path(original).resolve()):
+                try:
+                    Path(original).unlink()
+                except OSError:
+                    pass
+        if tracked:
+            self._idpp_generated = {
+                str(Path(new_path).resolve())
+                for original, new_path in zip(files, result.paths)
+                if str(Path(original).resolve()) in tracked}
         if result.paths != files:
             self.w_replicas.clear()
             for path in result.paths:
@@ -5860,6 +5894,22 @@ class GenerateTab(QWidget):
                 else:
                     panel.import_metadyn(setting.value)
                     applied.append(setting)
+                continue
+            if setting.field == "replica_files" and isinstance(
+                    setting.value, (list, tuple)):
+                # the 镜像文件 list widget; a relative path is tried against
+                # the directory of the file the parameters came from
+                base = (Path(str(self._importable)).parent
+                        if self._importable is not None else Path.cwd())
+                self.w_replicas.clear()
+                for name in setting.value:
+                    path = Path(str(name))
+                    if not path.is_absolute():
+                        candidate = base / path
+                        if candidate.exists():
+                            path = candidate
+                    self.w_replicas.addItem(str(path))
+                applied.append(setting)
                 continue
             if setting.field == "magnetization" and isinstance(setting.value, dict):
                 # the form keeps the per-element initial spins as "Fe=3, O=0.5"

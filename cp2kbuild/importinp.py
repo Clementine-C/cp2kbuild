@@ -396,6 +396,11 @@ RULES: tuple[Rule, ...] = (
          ("FORCE_EVAL", "SUBSYS", "TOPOLOGY"), "COORD_FILE_NAME"),
     Rule("mm_coord_format", "坐标格式",
          ("FORCE_EVAL", "SUBSYS", "TOPOLOGY"), "COORDINATE", "upper"),
+    # ---- &MOTION: BAND (NEB) ------------------------------------------ #
+    Rule("band_type", "NEB 类型", ("MOTION", "BAND"), "BAND_TYPE", "upper"),
+    Rule("k_spring", "弹簧常数", ("MOTION", "BAND"), "K_SPRING", "float"),
+    Rule("replicas", "总镜像数 NUMBER_OF_REPLICA", ("MOTION", "BAND"),
+         "NUMBER_OF_REPLICA", "int"),
     # ---- &KPOINTS ----
     Rule("kpoint_gamma_centered", "GAMMA_CENTERED",
          ("FORCE_EVAL", "DFT", "KPOINTS"), "GAMMA_CENTERED", "bool"),
@@ -828,6 +833,7 @@ def _derive(sections: list, report: ImportReport) -> None:
             _add(report, "md_temp_kind_print", "每个原子种类的温度", True,
                  "MOTION/MD/TEMP_KIND")
     _read_metadyn(sections, report)
+    _read_neb(sections, report)
 
 
 # --------------------------------------------------------------------------- #
@@ -1084,6 +1090,30 @@ def _read_metadyn(sections: list, report: ImportReport) -> None:
     _add(report, "metadyn", "元动力学", metadyn,
          "MOTION/FREE_ENERGY/METADYN + FORCE_EVAL/SUBSYS/COLVAR")
     _unread_metadyn(block, subsys, report)
+
+
+def _read_neb(sections: list, report: ImportReport) -> None:
+    """``&MOTION/&BAND/&REPLICA`` files -> the form's image list.
+
+    The scaling keywords (BAND_TYPE / K_SPRING / NUMBER_OF_REPLICA) are plain
+    rules; the images are a list of subsections, so they come from here.  A
+    replica written with an inlined ``&COORD`` block cannot go back into the
+    form's file list - it is named in ``report.unread`` instead of vanishing.
+    """
+    band = _walk(sections, ("MOTION", "BAND"))
+    if band is None:
+        return
+    files: list[str] = []
+    for replica in band.subsections("REPLICA"):
+        name = replica.get("COORD_FILE_NAME")
+        if name is None:
+            if replica.subsection("COORD") is not None:
+                report.unread.append("&MOTION/&BAND/&REPLICA/&COORD（内联坐标）")
+            continue
+        files.append(str(name).strip())
+    if files:
+        _add(report, "replica_files", "NEB 镜像文件", files,
+             "MOTION/BAND/REPLICA/COORD_FILE_NAME")
 
 
 def _takes() -> dict[str, tuple[str, str]]:
