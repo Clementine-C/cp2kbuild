@@ -898,18 +898,23 @@ def add_common(parser: argparse.ArgumentParser) -> None:
                         choices=["BFGS", "LBFGS", "CG"], help="geometry optimiser")
     parser.add_argument("--max-iter", type=int, default=200)
     parser.add_argument("--max-dr", type=float, default=None, metavar="BOHR",
-                        help="&GEO_OPT/&CELL_OPT MAX_DR: convergence criterion for "
-                             "the maximum displacement between two optimizer steps "
-                             "(a.u., CP2K default 3.0E-3)")
+                        help="convergence criterion MAX_DR for the maximum "
+                             "displacement between two optimizer steps, written in "
+                             "&GEO_OPT/&CELL_OPT or (NEB) &MOTION/&BAND/"
+                             "&CONVERGENCE_CONTROL (a.u.; CP2K defaults 3.0E-3 "
+                             "for GEO_OPT/CELL_OPT, 2.0E-4 for BAND)")
     parser.add_argument("--rms-dr", type=float, default=None, metavar="BOHR",
-                        help="&GEO_OPT/&CELL_OPT RMS_DR: RMS displacement "
-                             "convergence criterion (a.u., CP2K default 1.5E-3)")
+                        help="convergence criterion RMS_DR for the RMS displacement "
+                             "(a.u.; CP2K defaults 1.5E-3 for GEO_OPT/CELL_OPT, "
+                             "1.0E-4 for BAND)")
     parser.add_argument("--max-force", type=float, default=None, metavar="HARTREE/BOHR",
-                        help="&GEO_OPT/&CELL_OPT MAX_FORCE: maximum force component "
-                             "convergence criterion (a.u., CP2K default 4.5E-4)")
+                        help="convergence criterion MAX_FORCE for the maximum force "
+                             "component (a.u.; CP2K default 4.5E-4; GEO_OPT writes "
+                             "4.5E-4 and NEB 1.0E-3 when left empty)")
     parser.add_argument("--rms-force", type=float, default=None, metavar="HARTREE/BOHR",
-                        help="&GEO_OPT/&CELL_OPT RMS_FORCE: RMS force convergence "
-                             "criterion (a.u., CP2K default 3.0E-4)")
+                        help="convergence criterion RMS_FORCE for the RMS force "
+                             "(a.u.; CP2K default 3.0E-4; GEO_OPT writes 3.0E-4 and "
+                             "NEB 5.0E-4 when left empty)")
     parser.add_argument("--trust-radius", type=float, default=None, metavar="ANGSTROM",
                         help="&GEO_OPT/&BFGS (or &LBFGS) TRUST_RADIUS: the upper bound "
                              "for one optimizer step, in Angstrom (BFGS default 0.25, "

@@ -731,30 +731,34 @@ RULES += (
     ),
     Rule(
         "max_dr",
-        lambda spec, structure: spec.task in ("geo_opt", "cell_opt"),
-        "只有几何优化 / 晶胞优化有位移收敛判据（MAX_DR / RMS_DR）",
-        "MOTION/GEO_OPT/MAX_DR, MOTION/CELL_OPT/MAX_DR",
+        lambda spec, structure: spec.task in ("geo_opt", "cell_opt", "neb"),
+        "几何优化 / 晶胞优化 / NEB 有位移收敛判据（MAX_DR / RMS_DR）",
+        "MOTION/GEO_OPT/MAX_DR, MOTION/CELL_OPT/MAX_DR, "
+        "MOTION/BAND/CONVERGENCE_CONTROL/MAX_DR",
         flags=("--max-dr",),
     ),
     Rule(
         "rms_dr",
-        lambda spec, structure: spec.task in ("geo_opt", "cell_opt"),
-        "只有几何优化 / 晶胞优化有位移收敛判据（MAX_DR / RMS_DR）",
-        "MOTION/GEO_OPT/RMS_DR, MOTION/CELL_OPT/RMS_DR",
+        lambda spec, structure: spec.task in ("geo_opt", "cell_opt", "neb"),
+        "几何优化 / 晶胞优化 / NEB 有位移收敛判据（MAX_DR / RMS_DR）",
+        "MOTION/GEO_OPT/RMS_DR, MOTION/CELL_OPT/RMS_DR, "
+        "MOTION/BAND/CONVERGENCE_CONTROL/RMS_DR",
         flags=("--rms-dr",),
     ),
     Rule(
         "max_force",
-        lambda spec, structure: spec.task in ("geo_opt", "cell_opt"),
-        "只有几何优化 / 晶胞优化有受力收敛判据（MAX_FORCE / RMS_FORCE）",
-        "MOTION/GEO_OPT/MAX_FORCE, MOTION/CELL_OPT/MAX_FORCE",
+        lambda spec, structure: spec.task in ("geo_opt", "cell_opt", "neb"),
+        "几何优化 / 晶胞优化 / NEB 有受力收敛判据（MAX_FORCE / RMS_FORCE）",
+        "MOTION/GEO_OPT/MAX_FORCE, MOTION/CELL_OPT/MAX_FORCE, "
+        "MOTION/BAND/CONVERGENCE_CONTROL/MAX_FORCE",
         flags=("--max-force",),
     ),
     Rule(
         "rms_force",
-        lambda spec, structure: spec.task in ("geo_opt", "cell_opt"),
-        "只有几何优化 / 晶胞优化有受力收敛判据（MAX_FORCE / RMS_FORCE）",
-        "MOTION/GEO_OPT/RMS_FORCE, MOTION/CELL_OPT/RMS_FORCE",
+        lambda spec, structure: spec.task in ("geo_opt", "cell_opt", "neb"),
+        "几何优化 / 晶胞优化 / NEB 有受力收敛判据（MAX_FORCE / RMS_FORCE）",
+        "MOTION/GEO_OPT/RMS_FORCE, MOTION/CELL_OPT/RMS_FORCE, "
+        "MOTION/BAND/CONVERGENCE_CONTROL/RMS_FORCE",
         flags=("--rms-force",),
     ),
     Rule(

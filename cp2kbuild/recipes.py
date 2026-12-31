@@ -620,11 +620,12 @@ class Spec:
     #: because CP2K declares this keyword with ``unit_str='angstrom'`` (BFGS
     #: default 0.25 A, LBFGS default -1 = no trust radius).  None = not written.
     trust_radius: float | None = None
-    #: GEO_OPT / CELL_OPT convergence thresholds, in atomic units (Bohr and
-    #: Hartree/Bohr - CP2K's internal units; never annotate with ``[a.u.]``,
-    #: that spelling is rejected).  ``None`` = the default behaviour: GEO_OPT
-    #: keeps writing MAX_FORCE 4.5e-4 and RMS_FORCE 3.0e-4 (as it always did);
-    #: the other values are only written when the user sets them.
+    #: GEO_OPT / CELL_OPT / NEB (BAND) convergence thresholds, in atomic units
+    #: (Bohr and Hartree/Bohr - CP2K's internal units; never annotate with
+    #: ``[a.u.]``, that spelling is rejected).  ``None`` = the default
+    #: behaviour: GEO_OPT keeps writing MAX_FORCE 4.5e-4 and RMS_FORCE 3.0e-4,
+    #: NEB keeps writing MAX_FORCE 1.0e-3 and RMS_FORCE 5.0e-4 (as they always
+    #: did); the other values are only written when the user sets them.
     max_dr: float | None = None
     rms_dr: float | None = None
     max_force: float | None = None
@@ -3170,8 +3171,22 @@ def band_section(spec: Spec) -> Section:
         cineb.set("NSTEPS_IT", 5)
         band.add(cineb)
     convergence = Section("CONVERGENCE_CONTROL")
-    convergence.set("MAX_FORCE", 1.0e-3)
-    convergence.set("RMS_FORCE", 5.0e-4)
+    # the tool has always written the force pair (1.0e-3 / 5.0e-4) as its NEB
+    # default; MAX_DR / RMS_DR are written only when the user sets them.  CP2K's
+    # own BAND defaults are MAX_DR 2.0E-4, RMS_DR 1.0E-4, MAX_FORCE 4.5E-4,
+    # RMS_FORCE 3.0E-4 - all values are CP2K's internal units.
+    if spec.max_dr is not None:
+        convergence.set("MAX_DR", float(spec.max_dr),
+                        comment="convergence threshold in a.u.")
+    if spec.rms_dr is not None:
+        convergence.set("RMS_DR", float(spec.rms_dr),
+                        comment="convergence threshold in a.u.")
+    convergence.set("MAX_FORCE",
+                    float(spec.max_force) if spec.max_force is not None else 1.0e-3,
+                    comment="convergence threshold in a.u.")
+    convergence.set("RMS_FORCE",
+                    float(spec.rms_force) if spec.rms_force is not None else 5.0e-4,
+                    comment="convergence threshold in a.u.")
     band.add(convergence)
     if spec.replica_files:
         for path in spec.replica_files:

@@ -139,10 +139,10 @@
 | `optimizer` | `--optimizer` | 只有几何优化 / 变胞优化有优化器 | `MOTION/GEO_OPT, MOTION/CELL_OPT` |
 | `max_iter` | `--max-iter` | 只有几何优化 / 变胞优化有迭代步数 | `MOTION/GEO_OPT/MAX_ITER, MOTION/CELL_OPT/MAX_ITER` |
 | `trust_radius` | `--trust-radius` | （随任务/取值变化，见实现） | `MOTION/GEO_OPT/BFGS/TRUST_RADIUS, MOTION/CELL_OPT/LBFGS/TRUST_RADIUS` |
-| `max_dr` | `--max-dr` | 只有几何优化 / 晶胞优化有位移收敛判据（MAX_DR / RMS_DR） | `MOTION/GEO_OPT/MAX_DR, MOTION/CELL_OPT/MAX_DR` |
-| `rms_dr` | `--rms-dr` | 只有几何优化 / 晶胞优化有位移收敛判据（MAX_DR / RMS_DR） | `MOTION/GEO_OPT/RMS_DR, MOTION/CELL_OPT/RMS_DR` |
-| `max_force` | `--max-force` | 只有几何优化 / 晶胞优化有受力收敛判据（MAX_FORCE / RMS_FORCE） | `MOTION/GEO_OPT/MAX_FORCE, MOTION/CELL_OPT/MAX_FORCE` |
-| `rms_force` | `--rms-force` | 只有几何优化 / 晶胞优化有受力收敛判据（MAX_FORCE / RMS_FORCE） | `MOTION/GEO_OPT/RMS_FORCE, MOTION/CELL_OPT/RMS_FORCE` |
+| `max_dr` | `--max-dr` | 几何优化 / 晶胞优化 / NEB 有位移收敛判据（MAX_DR / RMS_DR） | `MOTION/GEO_OPT/MAX_DR, MOTION/CELL_OPT/MAX_DR, MOTION/BAND/CONVERGENCE_CONTROL/MAX_DR` |
+| `rms_dr` | `--rms-dr` | 几何优化 / 晶胞优化 / NEB 有位移收敛判据（MAX_DR / RMS_DR） | `MOTION/GEO_OPT/RMS_DR, MOTION/CELL_OPT/RMS_DR, MOTION/BAND/CONVERGENCE_CONTROL/RMS_DR` |
+| `max_force` | `--max-force` | 几何优化 / 晶胞优化 / NEB 有受力收敛判据（MAX_FORCE / RMS_FORCE） | `MOTION/GEO_OPT/MAX_FORCE, MOTION/CELL_OPT/MAX_FORCE, MOTION/BAND/CONVERGENCE_CONTROL/MAX_FORCE` |
+| `rms_force` | `--rms-force` | 几何优化 / 晶胞优化 / NEB 有受力收敛判据（MAX_FORCE / RMS_FORCE） | `MOTION/GEO_OPT/RMS_FORCE, MOTION/CELL_OPT/RMS_FORCE, MOTION/BAND/CONVERGENCE_CONTROL/RMS_FORCE` |
 | `external_pressure` | `--external-pressure` | 外压只对变胞优化有意义 | `MOTION/CELL_OPT/EXTERNAL_PRESSURE` |
 | `keep_angles` | `--keep-angles` | 固定晶胞角度只对变胞优化有意义 | `MOTION/CELL_OPT/KEEP_ANGLES` |
 | `ensemble` | `--ensemble` | 系综是 MD 的设置 | `MOTION/MD/ENSEMBLE` |

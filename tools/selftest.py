@@ -251,6 +251,7 @@ def part1_import(index: DataIndex, db=None) -> int:
             task="neb", structure=silicon, band_type="IT-NEB", k_spring=0.08,
             nproc_rep=4,
             replicas=7,
+            max_dr=2e-4, rms_dr=1e-4, max_force=2e-3, rms_force=1e-3,
             replica_files=["img-01.xyz", "img-02.xyz", "img-03.xyz"])),
         ("k 点 + 立方体 + 固定原子", dict(
             task="geo_opt", structure=silicon, kpoint_grid=(6, 6, 6),
@@ -1925,6 +1926,32 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
     else:
         failures += 1
         print("  FAIL 收敛阈值没写对（默认 / 设值 / GEO_OPT vs CELL_OPT）")
+
+    # ---- NEB（&BAND）收敛判据：MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE ------- #
+    neb_conv_files = ["a.xyz", "b.xyz", "c.xyz", "d.xyz", "e.xyz"]
+    neb_default_conv = render_document(
+        build(Spec(task="neb", structure=silicon, replicas=5,
+                   replica_files=neb_conv_files), index).sections,
+        title="t", notes=[])
+    neb_set_conv = render_document(
+        build(Spec(task="neb", structure=silicon, replicas=5,
+                   replica_files=neb_conv_files,
+                   max_dr=2e-4, rms_dr=1e-4, max_force=2e-3, rms_force=1e-3),
+              index).sections, title="t", notes=[])
+    if ("MAX_FORCE 0.001" in neb_default_conv
+            and "RMS_FORCE 0.0005" in neb_default_conv
+            and "MAX_DR" not in neb_default_conv
+            and "RMS_DR" not in neb_default_conv
+            and "MAX_DR 0.0002" in neb_set_conv
+            and "RMS_DR 0.0001" in neb_set_conv
+            and "MAX_FORCE 0.002" in neb_set_conv
+            and "RMS_FORCE 0.001" in neb_set_conv):
+        print("  ok   NEB 收敛判据：默认 MAX_FORCE 0.001/RMS_FORCE 0.0005"
+              "（MAX_DR/RMS_DR 不写）；四个都设了就都写进 "
+              "&BAND/&CONVERGENCE_CONTROL")
+    else:
+        failures += 1
+        print("  FAIL NEB 的 &BAND/&CONVERGENCE_CONTROL 没写对")
 
     # ---- DFT+U：&DFT PLUS_U_METHOD + &KIND/&DFT_PLUS_U --------------------- #
     from cp2kbuild.recipes import parse_plus_u

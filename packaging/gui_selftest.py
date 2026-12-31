@@ -301,6 +301,10 @@ def main() -> int:
         generate.w_replicas.clear()
         generate.w_neb_replicas.setValue(0)
         generate.w_nproc_rep.setValue(1)
+        generate.w_neb_max_dr.clear()
+        generate.w_neb_rms_dr.clear()
+        generate.w_neb_max_force.clear()
+        generate.w_neb_rms_force.clear()
         generate.w_idpp_method.setCurrentIndex(0)
         # the 元动力学 block is on the MD page but feeds the same Spec: leaving it
         # switched on would leak into every case below
@@ -2073,6 +2077,8 @@ def main() -> int:
         "--replica", str(neb_img1), "--replica", str(neb_img2),
         "--replicas", "7", "--band-type", "IT-NEB", "--k-spring", "0.08",
         "--nproc-rep", "2",
+        "--max-dr", "0.0002", "--rms-dr", "0.0001",
+        "--max-force", "0.002", "--rms-force", "0.001",
         "--project", "nebimp", "--out", str(imported_neb)])
     neb_text = imported_neb.read_text(encoding="utf-8")
     check("COORD_FILE_NAME img-01.xyz" in neb_text,
@@ -2089,6 +2095,11 @@ def main() -> int:
           and generate.w_neb_replicas.value() == 7
           and generate.w_nproc_rep.value() == 2,
           "NEB 的 BAND_TYPE / K_SPRING / NUMBER_OF_REPLICA / NPROC_REP 读回控件")
+    check(abs(float(generate.w_neb_max_dr.text()) - 0.0002) < 1e-12
+          and abs(float(generate.w_neb_rms_dr.text()) - 0.0001) < 1e-12
+          and abs(float(generate.w_neb_max_force.text()) - 0.002) < 1e-12
+          and abs(float(generate.w_neb_rms_force.text()) - 0.001) < 1e-12,
+          "NEB 的 MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE 读回 NEB 页的四个框")
     neb_list = [generate.w_replicas.item(i).text()
                 for i in range(generate.w_replicas.count())]
     check(neb_list == ["img-01.xyz", "img-02.xyz"],
@@ -2101,6 +2112,8 @@ def main() -> int:
              "--replica", "img-01.xyz", "--replica", "img-02.xyz",
              "--replicas", "7", "--band-type", "IT-NEB", "--k-spring", "0.08",
              "--nproc-rep", "2",
+             "--max-dr", "0.0002", "--rms-dr", "0.0001",
+             "--max-force", "0.002", "--rms-force", "0.001",
              "--project", "nebimp", "--stdout"])
 
     # 保存到另一个目录：裸文件名按 .inp 所在目录找到并复制，输入里仍写文件名

@@ -2145,6 +2145,18 @@ class GenerateTab(QWidget):
             self.w_nproc_rep.setRange(1, 9999)
             self.w_nproc_rep.setValue(1)
             form_row(form, "nproc_rep", "每镜像进程数 NPROC_REP", self.w_nproc_rep)
+            self.w_neb_max_dr = QLineEdit()
+            self.w_neb_max_dr.setPlaceholderText("留空 = CP2K 默认 2.0E-4（a.u.）")
+            self.w_neb_rms_dr = QLineEdit()
+            self.w_neb_rms_dr.setPlaceholderText("留空 = CP2K 默认 1.0E-4（a.u.）")
+            self.w_neb_max_force = QLineEdit()
+            self.w_neb_max_force.setPlaceholderText("留空 = 工具默认 1.0E-3（a.u.）")
+            self.w_neb_rms_force = QLineEdit()
+            self.w_neb_rms_force.setPlaceholderText("留空 = 工具默认 5.0E-4（a.u.）")
+            form_row(form, "max_dr", "位移收敛 MAX_DR", self.w_neb_max_dr)
+            form_row(form, "rms_dr", "位移收敛 RMS_DR", self.w_neb_rms_dr)
+            form_row(form, "max_force", "受力收敛 MAX_FORCE", self.w_neb_max_force)
+            form_row(form, "rms_force", "受力收敛 RMS_FORCE", self.w_neb_rms_force)
             self.w_idpp_method = QComboBox()
             self.w_idpp_method.addItem("IDPP（线性起点，默认）", "IDPP")
             self.w_idpp_method.addItem("S-IDPP（从两端顺序生长）", "S_IDPP")
@@ -2482,12 +2494,19 @@ class GenerateTab(QWidget):
             # the one to read / grey / locate
             widgets["trust_radius"] = (
                 self.w_cell_trust if cell_task else self.w_geo_trust)
-            for name, geo_widget, cell_widget in (
-                    ("max_dr", self.w_geo_max_dr, self.w_cell_max_dr),
-                    ("rms_dr", self.w_geo_rms_dr, self.w_cell_rms_dr),
-                    ("max_force", self.w_geo_max_force, self.w_cell_max_force),
-                    ("rms_force", self.w_geo_rms_force, self.w_cell_rms_force)):
-                widgets[name] = cell_widget if cell_task else geo_widget
+            for name, geo_widget, cell_widget, neb_widget in (
+                    ("max_dr", self.w_geo_max_dr, self.w_cell_max_dr,
+                     self.w_neb_max_dr),
+                    ("rms_dr", self.w_geo_rms_dr, self.w_cell_rms_dr,
+                     self.w_neb_rms_dr),
+                    ("max_force", self.w_geo_max_force, self.w_cell_max_force,
+                     self.w_neb_max_force),
+                    ("rms_force", self.w_geo_rms_force, self.w_cell_rms_force,
+                     self.w_neb_rms_force)):
+                if self.task_combo.currentData() == "neb":
+                    widgets[name] = neb_widget
+                else:
+                    widgets[name] = cell_widget if cell_task else geo_widget
         if hasattr(self, "w_md_pressure"):
             widgets["pressure"] = self.w_md_pressure
         return widgets
@@ -6048,6 +6067,17 @@ class GenerateTab(QWidget):
                     self.w_plus_u_l.setValue(int(items[0][1][0]))
                 applied.append(setting)
                 continue
+            if setting.field == "task":
+                # the task decides which widget a shared field maps to
+                # (max_dr / max_force ...: GEO_OPT vs CELL_OPT vs NEB)
+                widget = widgets.get("task")
+                if widget is not None and self._set_widget_value(
+                        widget, setting.value):
+                    applied.append(setting)
+                    widgets = self._import_widgets()
+                else:
+                    skipped.append(f"{setting.label}={setting.text()}")
+                continue
             widget = widgets.get(setting.field)
             if widget is None:
                 skipped.append(f"{setting.label}（界面里没有对应控件）")
@@ -6477,6 +6507,10 @@ class GenerateTab(QWidget):
         self.w_band_type.setCurrentText(BAND_TYPES[0])
         self.w_k_spring.setValue(0.05)
         self.w_nproc_rep.setValue(1)
+        self.w_neb_max_dr.clear()
+        self.w_neb_rms_dr.clear()
+        self.w_neb_max_force.clear()
+        self.w_neb_rms_force.clear()
         self.w_idpp_method.setCurrentIndex(0)
         self.w_neb_replicas.setValue(0)
         # the NEB image list is kept: like the structure file it says *which*
@@ -6860,6 +6894,14 @@ class GenerateTab(QWidget):
             spec.band_type = self.w_band_type.currentText()
             spec.k_spring = self.w_k_spring.value()
             spec.nproc_rep = self.w_nproc_rep.value()
+            spec.max_dr = _optional_float(self.w_neb_max_dr.text(),
+                                          self.w_neb_max_dr)
+            spec.rms_dr = _optional_float(self.w_neb_rms_dr.text(),
+                                          self.w_neb_rms_dr)
+            spec.max_force = _optional_float(self.w_neb_max_force.text(),
+                                             self.w_neb_max_force)
+            spec.rms_force = _optional_float(self.w_neb_rms_force.text(),
+                                             self.w_neb_rms_force)
             spec.replica_files = [self.w_replicas.item(i).text()
                                   for i in range(self.w_replicas.count())]
             # 0 = "same as the number of files"; larger lets CP2K interpolate

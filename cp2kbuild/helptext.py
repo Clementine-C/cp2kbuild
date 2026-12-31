@@ -2181,31 +2181,37 @@ HELP: dict[str, Help] = {
         "`MAX_DR` 是「收敛判据」（两步之间位移小于多少算收敛），这里的是"
         "「每一步最多走多长」。"),
     "max_dr": Help(
-        "**最大位移收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `MAX_DR`）："
+        "**最大位移收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `MAX_DR`，NEB 则是 "
+        "`&MOTION/&BAND/&CONVERGENCE_CONTROL/MAX_DR`）："
         "相邻两次优化迭代的原子位移最大分量小于这个值才算这一项收敛。\n"
-        "**原子单位（Bohr）**；CP2K 默认 3.0E-3。工具写的是不带单位注释的数"
-        "（`[a.u.]` 这种写法 CP2K 不认）。\n"
+        "**原子单位（Bohr）**；CP2K 默认：GEO_OPT/CELL_OPT 3.0E-3，BAND 2.0E-4。"
+        "工具写的是不带单位注释的数（`[a.u.]` 这种写法 CP2K 不认）。\n"
         "四个判据（MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE）**全部满足**才算收敛；"
-        "把它调松会提前「收敛」到没优化的结构。留空 = 用 CP2K 默认 / 工具原来的默认。"),
+        "把它调松会提前「收敛」到没优化的结构。留空 = 不写（GEO_OPT/CELL_OPT 与 "
+        "NEB 的 MAX_DR/RMS_DR 都走 CP2K 默认）。"),
     "rms_dr": Help(
-        "**均方根位移收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `RMS_DR`）："
+        "**均方根位移收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `RMS_DR`，NEB 则是 "
+        "`&MOTION/&BAND/&CONVERGENCE_CONTROL/RMS_DR`）："
         "相邻两步原子位移的 RMS 小于这个值才算这一项收敛。\n"
-        "**原子单位（Bohr）**；CP2K 默认 1.5E-3。\n"
+        "**原子单位（Bohr）**；CP2K 默认：GEO_OPT/CELL_OPT 1.5E-3，BAND 1.0E-4。\n"
         "它和 MAX_DR 一起卡位移；四个判据（MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE）"
-        "**全部满足**才算收敛。留空 = CP2K 默认。"),
+        "**全部满足**才算收敛。留空 = 不写（CP2K 默认）。"),
     "max_force": Help(
-        "**最大受力收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `MAX_FORCE`）："
+        "**最大受力收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `MAX_FORCE`，NEB 则是 "
+        "`&MOTION/&BAND/&CONVERGENCE_CONTROL/MAX_FORCE`）："
         "当前构型里受力分量绝对值的最大值小于这个值才算这一项收敛。\n"
         "**原子单位（Hartree/Bohr）**；CP2K 默认 4.5E-4。\n"
         "想控制「结构优化得够不够紧」一般调 MAX_FORCE / RMS_FORCE；"
         "注意它和 \"步长\"（TRUST_RADIUS）不是一回事。留空 = 用工具原来的默认"
-        "（GEO_OPT 写 4.5E-4；CELL_OPT 不写，等同 CP2K 默认）。"),
+        "（GEO_OPT 写 4.5E-4；CELL_OPT 不写，等同 CP2K 默认；NEB 写 1.0E-3）。"),
     "rms_force": Help(
-        "**均方根受力收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `RMS_FORCE`）："
+        "**均方根受力收敛判据**（`&GEO_OPT` / `&CELL_OPT` 的 `RMS_FORCE`，NEB 则是 "
+        "`&MOTION/&BAND/&CONVERGENCE_CONTROL/RMS_FORCE`）："
         "当前构型受力的 RMS 小于这个值才算这一项收敛。\n"
         "**原子单位（Hartree/Bohr）**；CP2K 默认 3.0E-4。\n"
         "四个判据（MAX_DR / RMS_DR / MAX_FORCE / RMS_FORCE）**全部满足**才算收敛；"
-        "留空 = 用工具原来的默认（GEO_OPT 写 3.0E-4；CELL_OPT 不写，等同 CP2K 默认）。"),
+        "留空 = 用工具原来的默认（GEO_OPT 写 3.0E-4；CELL_OPT 不写，等同 CP2K 默认；"
+        "NEB 写 5.0E-4）。"),
     "cell_pressure": Help(
         "外压（bar）。0 表示优化到零压；\n"
         "做高压相、地幔条件时填实际压力（比如 100 GPa = 1e6 bar）。\n"
