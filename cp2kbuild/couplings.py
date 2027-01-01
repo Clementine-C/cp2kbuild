@@ -774,6 +774,27 @@ RULES += (
         "MOTION/CELL_OPT/KEEP_ANGLES",
     ),
     Rule(
+        "cell_constraint",
+        lambda spec, structure: spec.task == "cell_opt",
+        "固定晶胞方向（CONSTRAINT）只对变胞优化有意义",
+        "MOTION/CELL_OPT/CONSTRAINT",
+        flags=("--cell-constraint",),
+    ),
+    Rule(
+        "keep_volume",
+        lambda spec, structure: spec.task == "cell_opt",
+        "保持体积（KEEP_VOLUME）只对变胞优化有意义",
+        "MOTION/CELL_OPT/KEEP_VOLUME",
+        flags=("--keep-volume",),
+    ),
+    Rule(
+        "keep_symmetry",
+        lambda spec, structure: spec.task == "cell_opt",
+        "保持对称性（KEEP_SYMMETRY）只对变胞优化有意义",
+        "MOTION/CELL_OPT/KEEP_SYMMETRY",
+        flags=("--keep-symmetry",),
+    ),
+    Rule(
         "ensemble",
         lambda spec, structure: spec.task == "md",
         "系综是 MD 的设置",

@@ -48,6 +48,10 @@ RUN_TYPE_OF = {
     "neb": "BAND",
 }
 
+#: &MOTION/&CELL_OPT CONSTRAINT: the listed cell directions are kept FIXED
+#: (so "XY" optimizes z only, "YZ" optimizes x only).
+CELL_CONSTRAINTS = ("NONE", "X", "Y", "Z", "XY", "XZ", "YZ")
+
 # recommended plane-wave cutoff per basis-set family (Ry)
 CUTOFF_BY_FAMILY = (
     ("TZV2PX", 700.0),
@@ -632,6 +636,12 @@ class Spec:
     rms_force: float | None = None
     keep_angles: bool = False
     external_pressure: float = 0.0
+    #: &MOTION/&CELL_OPT CONSTRAINT: the listed cell directions are kept fixed
+    #: ("NONE" = all free; "XY" = optimize z only); see CELL_CONSTRAINTS.
+    cell_constraint: str = "NONE"
+    #: &MOTION/&CELL_OPT KEEP_VOLUME / KEEP_SYMMETRY
+    keep_volume: bool = False
+    keep_symmetry: bool = False
 
     # vibrations
     intensities: bool = True
@@ -2714,6 +2724,19 @@ def motion_section(spec: Spec, structure: Structure | None) -> Section | None:
         cell_opt.set("MAX_ITER", int(spec.max_iter))
         cell_opt.set("EXTERNAL_PRESSURE", float(spec.external_pressure), unit="bar")
         cell_opt.set("KEEP_ANGLES", bool(spec.keep_angles))
+        constraint = str(spec.cell_constraint or "NONE").strip().upper()
+        if constraint not in CELL_CONSTRAINTS:
+            raise ValueError(
+                "CELL_OPT CONSTRAINT 只能是 "
+                + " / ".join(CELL_CONSTRAINTS)
+                + f"（要固定哪些方向；例如 XY = 只优化 z），收到 "
+                f"{spec.cell_constraint!r}")
+        if constraint != "NONE":
+            cell_opt.set("CONSTRAINT", constraint)
+        if spec.keep_volume:
+            cell_opt.set("KEEP_VOLUME", True)
+        if spec.keep_symmetry:
+            cell_opt.set("KEEP_SYMMETRY", True)
         _add_optimizer_thresholds(cell_opt, spec)
         _add_trust_radius(cell_opt, optimizer, spec)
         motion.add(cell_opt)

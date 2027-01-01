@@ -2223,8 +2223,29 @@ HELP: dict[str, Help] = {
         "MOTION/CELL_OPT", "EXTERNAL_PRESSURE"),
     "keep_angles": Help(
         "勾上之后只优化 a/b/c 和原子位置，晶胞角度固定。\n"
-        "做各向异性材料的单轴压缩、或者已知晶系只差长度时有用。",
+        "做各向异性材料的单轴压缩、或者已知晶系只差长度时有用。\n"
+        "只让某一个方向动就配合「固定方向 CONSTRAINT」（例如只优化 z 选 XY）。",
         "MOTION/CELL_OPT", "KEEP_ANGLES"),
+    "cell_constraint": Help(
+        "**只优化指定方向**：`&MOTION/&CELL_OPT/CONSTRAINT` 填的是**固定**的方向"
+        "（X / Y / Z / XY / XZ / YZ），没列的才动。\n"
+        "• 只优化 z → 选 `XY`（固定 x、y）；只优化 y → `XZ`；只优化 x → `YZ`；\n"
+        "• `NONE` = 哪个方向都不固定（默认，全部优化；这一行就不写）。\n"
+        "它约束的是晶胞分量（沿 x/y/z 的晶胞矢量分量），正交晶胞下就是 a/b/c 各自"
+        "对应的方向。可以配合「固定晶胞角度」「保持体积」「保持对称性」一起用。\n"
+        "命令行 `--cell-constraint XY`（默认 NONE）。",
+        "MOTION/CELL_OPT", "CONSTRAINT"),
+    "keep_volume": Help(
+        "**保持体积**：`&MOTION/&CELL_OPT/KEEP_VOLUME TRUE` —— 变胞优化时晶胞体积不变"
+        "（只改形状/角度），可以和「固定晶胞角度」或「保持对称性」一起用。\n"
+        "默认不写（关）。命令行 `--keep-volume`。",
+        "MOTION/CELL_OPT", "KEEP_VOLUME"),
+    "keep_symmetry": Help(
+        "**保持初始对称性**：`&MOTION/&CELL_OPT/KEEP_SYMMETRY TRUE` —— 按 "
+        "`&SUBSYS/&CELL` 里的初始对称性约束晶胞梯度（例如立方只让 a 一起变、四方"
+        "保持 a=b、正交不变角度）。\n"
+        "默认不写（关）。命令行 `--keep-symmetry`。",
+        "MOTION/CELL_OPT", "KEEP_SYMMETRY"),
 
     # ------------------------------------------------------------------ #
     # md

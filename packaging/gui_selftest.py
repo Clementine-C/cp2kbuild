@@ -274,6 +274,9 @@ def main() -> int:
             line_edit.clear()
         generate.w_pressure.setValue(0.0)
         generate.w_keep_angles.setChecked(False)
+        generate.w_cell_constraint.setCurrentIndex(0)
+        generate.w_keep_volume.setChecked(False)
+        generate.w_keep_symmetry.setChecked(False)
         generate.w_ensemble.setCurrentText("NVT")
         generate.w_thermostat.setCurrentText("NOSE")
         generate.w_temperature.setValue(300.0)
@@ -505,6 +508,59 @@ def main() -> int:
     pump(400)
     check(not generate.w_geo_max_force.isEnabled(),
           "MD 任务下收敛阈值变灰（只有优化才有）")
+
+    # ---- CELL_OPT 只优化指定方向：CONSTRAINT / KEEP_VOLUME / KEEP_SYMMETRY --- #
+    reset_gui()
+    generate.load_from_path(SILICON)
+    set_task("cell_opt")
+    pump(400)
+    cell_dir_text = gui_text()
+    check("CONSTRAINT" not in cell_dir_text
+          and "KEEP_VOLUME" not in cell_dir_text
+          and "KEEP_SYMMETRY" not in cell_dir_text,
+          "CELL_OPT 默认不写 CONSTRAINT / KEEP_VOLUME / KEEP_SYMMETRY")
+    check(generate.w_cell_constraint.currentData() == "NONE",
+          "固定方向默认「不固定（NONE）」")
+    generate.w_cell_constraint.setCurrentIndex(
+        generate.w_cell_constraint.findData("XY"))
+    generate.w_keep_volume.setChecked(True)
+    generate.w_keep_symmetry.setChecked(True)
+    pump(400)
+    check("CONSTRAINT XY" in gui_text() and "KEEP_VOLUME T" in gui_text()
+          and "KEEP_SYMMETRY T" in gui_text(),
+          "选「固定 x,y → 只优化 z」（CONSTRAINT XY）+ 保持体积/对称性都写进 &CELL_OPT")
+    compare("cell_opt 固定方向 + 保持体积/对称性",
+            ["new", "--task", "cell_opt", "--structure", SILICON,
+             "--cell-constraint", "XY", "--keep-volume", "--keep-symmetry",
+             "--stdout"])
+    set_task("geo_opt")
+    pump(400)
+    check(not generate.w_cell_constraint.isEnabled(),
+          "非 CELL_OPT 任务下固定方向控件变灰")
+    # 读参数：四个新值读回控件
+    reset_gui()
+    import tempfile
+    _dir_inp = Path(tempfile.mkdtemp(prefix="gui_import_cell_")) / "cell.inp"
+    cli_text(["new", "--task", "cell_opt", "--structure", SILICON,
+              "--cell-constraint", "XY", "--keep-volume", "--keep-symmetry",
+              "--max-force", "2e-4", "--out", str(_dir_inp)])
+    generate.load_from_path(str(_dir_inp))
+    pump(120)
+    generate.w_import.click()
+    pump(120)
+    check(generate.task_combo.currentData() == "cell_opt"
+          and generate.w_cell_constraint.currentData() == "XY"
+          and generate.w_keep_volume.isChecked()
+          and generate.w_keep_symmetry.isChecked()
+          and generate.w_cell_max_force.text() == "0.0002",
+          f"读参数把 CONSTRAINT / KEEP_VOLUME / KEEP_SYMMETRY 读回控件："
+          f"{generate.w_cell_constraint.currentData()} / "
+          f"{generate.w_keep_volume.isChecked()} / {generate.w_keep_symmetry.isChecked()}")
+    compare("CELL_OPT 固定方向读参数之后 == CLI",
+            ["new", "--task", "cell_opt", "--structure", str(_dir_inp),
+             "--cell-constraint", "XY", "--keep-volume", "--keep-symmetry",
+             "--max-force", "2e-4", "--stdout"])
+    reset_gui()
 
     # ---- DFT+U（Hubbard U）：方法 / L / 每元素 U_MINUS_J -------------------- #
     reset_gui()

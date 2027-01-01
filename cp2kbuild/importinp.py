@@ -358,6 +358,12 @@ RULES: tuple[Rule, ...] = (
     Rule("rms_force", "受力收敛 RMS_FORCE（CELL_OPT）",
          ("MOTION", "CELL_OPT"), "RMS_FORCE", "float"),
     Rule("keep_angles", "保持晶胞夹角", ("MOTION", "CELL_OPT"), "KEEP_ANGLES", "bool"),
+    Rule("cell_constraint", "固定方向 CONSTRAINT（CELL_OPT）",
+         ("MOTION", "CELL_OPT"), "CONSTRAINT", "str"),
+    Rule("keep_volume", "保持体积 KEEP_VOLUME（CELL_OPT）",
+         ("MOTION", "CELL_OPT"), "KEEP_VOLUME", "bool"),
+    Rule("keep_symmetry", "保持对称性 KEEP_SYMMETRY（CELL_OPT）",
+         ("MOTION", "CELL_OPT"), "KEEP_SYMMETRY", "bool"),
     Rule("external_pressure", "外压（CELL_OPT）",
          ("MOTION", "CELL_OPT"), "EXTERNAL_PRESSURE", "float"),
     # ---- &VIBRATIONAL_ANALYSIS ----

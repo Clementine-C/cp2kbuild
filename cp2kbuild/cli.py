@@ -21,7 +21,7 @@ from .paths import is_frozen, read_template_text, write_template_text, write_tex
 from .cutoffkit import (DEFAULT_CP2K_BIN, DEFAULT_CUTOFFS, DEFAULT_FIXED_REL_CUTOFF,
                         DEFAULT_REL_CUTOFFS, build_cutoff_study)
 from .recipes import RUN_TYPE_OF as RUN_TYPES
-from .recipes import (MM_ROUTES, PLUS_U_METHODS, TASKS, BuildResult,
+from .recipes import (CELL_CONSTRAINTS, MM_ROUTES, PLUS_U_METHODS, TASKS, BuildResult,
                       MmLennardJones, MmMolecule, Spec, build, effective_route,
                       is_classical, lennard_jones_pairs, mm_route,
                       parse_magnetizations, parse_plus_u, structure_stem)
@@ -934,6 +934,19 @@ def add_common(parser: argparse.ArgumentParser) -> None:
                              "LBFGS default -1 = no trust radius; CG has none)")
     parser.add_argument("--keep-angles", action="store_true",
                         help="CELL_OPT: keep the cell angles fixed")
+    parser.add_argument("--cell-constraint", default="NONE", metavar="DIRS",
+                        choices=list(CELL_CONSTRAINTS),
+                        help="&MOTION/&CELL_OPT CONSTRAINT: keep these cell "
+                             "directions FIXED during a cell optimization "
+                             "(X/Y/Z/XY/XZ/YZ; default NONE = optimize all). "
+                             "E.g. --cell-constraint XY optimizes z only, "
+                             "YZ optimizes x only")
+    parser.add_argument("--keep-volume", action="store_true",
+                        help="CELL_OPT: KEEP_VOLUME TRUE (constant cell volume; "
+                             "can be combined with --keep-angles / --keep-symmetry)")
+    parser.add_argument("--keep-symmetry", action="store_true",
+                        help="CELL_OPT: KEEP_SYMMETRY TRUE (keep the initial cell "
+                             "symmetry)")
     parser.add_argument("--external-pressure", type=float, default=0.0,
                         help="CELL_OPT: external pressure in bar")
     parser.add_argument("--intensities", action="store_true", default=True,
@@ -1770,6 +1783,9 @@ def spec_from_args(args) -> Spec:
         rms_force=args.rms_force,
         keep_angles=args.keep_angles,
         external_pressure=args.external_pressure,
+        cell_constraint=args.cell_constraint,
+        keep_volume=args.keep_volume,
+        keep_symmetry=args.keep_symmetry,
         intensities=args.intensities,
         thermochemistry=args.thermochemistry,
         kpath=args.kpath,

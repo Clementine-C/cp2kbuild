@@ -200,9 +200,10 @@ def part1_import(index: DataIndex, db=None) -> int:
             molden_nlumo=-1, molden_unit="BOHR", molden_write_pseudo=True)),
         ("geo_opt CG/77", dict(task="geo_opt", structure=silicon,
                                optimizer="CG", max_iter=77)),
-        ("cell_opt 5 bar + keep angles", dict(
+        ("cell_opt 5 bar + keep angles + CONSTRAINT XY + KEEP_VOLUME/SYMMETRY", dict(
             task="cell_opt", structure=silicon, optimizer="BFGS", max_iter=200,
-            external_pressure=5.0, keep_angles=True)),
+            external_pressure=5.0, keep_angles=True, cell_constraint="XY",
+            keep_volume=True, keep_symmetry=True)),
         ("MD NVT 400 K + seed", dict(
             task="md", structure=silicon, ensemble="NVT", temperature=400.0,
             steps=2000, timestep=0.5, thermostat="NOSE", seed=7,
@@ -1952,6 +1953,33 @@ def part1b_knobs(index, db, quiet: bool = False) -> int:
     else:
         failures += 1
         print("  FAIL NEB 的 &BAND/&CONVERGENCE_CONTROL 没写对")
+
+    # ---- CELL_OPT 只优化指定方向：CONSTRAINT / KEEP_VOLUME / KEEP_SYMMETRY ---- #
+    cell_dirs_default = render_document(
+        build(Spec(task="cell_opt", structure=silicon), index).sections,
+        title="t", notes=[])
+    cell_dirs_set = render_document(
+        build(Spec(task="cell_opt", structure=silicon, cell_constraint="XY",
+                   keep_volume=True, keep_symmetry=True), index).sections,
+        title="t", notes=[])
+    if ("CONSTRAINT" not in cell_dirs_default
+            and "KEEP_VOLUME" not in cell_dirs_default
+            and "KEEP_SYMMETRY" not in cell_dirs_default
+            and "CONSTRAINT XY" in cell_dirs_set
+            and "KEEP_VOLUME T" in cell_dirs_set
+            and "KEEP_SYMMETRY T" in cell_dirs_set
+            and "KEEP_ANGLES F" in cell_dirs_set):
+        print("  ok   CELL_OPT 只优化指定方向：CONSTRAINT XY（固定 x,y → 只优化 z）、"
+              "KEEP_VOLUME / KEEP_SYMMETRY 都写；默认这三行不写（输出不变）")
+    else:
+        failures += 1
+        print("  FAIL CELL_OPT 的 CONSTRAINT / KEEP_VOLUME / KEEP_SYMMETRY 没写对")
+    try:
+        build(Spec(task="cell_opt", structure=silicon, cell_constraint="W"), index)
+        failures += 1
+        print("  FAIL 非法 CONSTRAINT 没报错")
+    except ValueError as exc:
+        print(f"  ok   非法 CONSTRAINT 报错：{exc}")
 
     # ---- DFT+U：&DFT PLUS_U_METHOD + &KIND/&DFT_PLUS_U --------------------- #
     from cp2kbuild.recipes import parse_plus_u

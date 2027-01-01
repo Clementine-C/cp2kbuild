@@ -1777,6 +1777,18 @@ class GenerateTab(QWidget):
             self.w_pressure.setDecimals(3)
             self.w_pressure.setSuffix(" bar")
             self.w_keep_angles = QCheckBox("固定晶胞角度")
+            self.w_cell_constraint = QComboBox()
+            for label, value in (
+                    ("不固定（全部优化）", "NONE"),
+                    ("固定 x（X）", "X"),
+                    ("固定 y（Y）", "Y"),
+                    ("固定 z（Z）", "Z"),
+                    ("固定 x,y → 只优化 z（XY）", "XY"),
+                    ("固定 x,z → 只优化 y（XZ）", "XZ"),
+                    ("固定 y,z → 只优化 x（YZ）", "YZ")):
+                self.w_cell_constraint.addItem(label, value)
+            self.w_keep_volume = QCheckBox("保持体积 KEEP_VOLUME")
+            self.w_keep_symmetry = QCheckBox("保持对称性 KEEP_SYMMETRY")
             form_row(form, "cell_optimizer", "优化器", self.w_cell_optimizer)
             form_row(form, "cell_max_iter", "最大步数", self.w_cell_max_iter)
             form_row(form, "trust_radius", "步长上限 TRUST_RADIUS",
@@ -1789,6 +1801,10 @@ class GenerateTab(QWidget):
                      self.w_cell_rms_force)
             form_row(form, "cell_pressure", "外压", self.w_pressure)
             check_row(form, "keep_angles", self.w_keep_angles)
+            form_row(form, "cell_constraint", "固定方向 CONSTRAINT",
+                     self.w_cell_constraint)
+            check_row(form, "keep_volume", self.w_keep_volume)
+            check_row(form, "keep_symmetry", self.w_keep_symmetry)
 
         elif task == "md":
             # the same page serves AIMD and classical MD: name the one the
@@ -2485,6 +2501,9 @@ class GenerateTab(QWidget):
         if hasattr(self, "w_pressure"):
             widgets["external_pressure"] = self.w_pressure
             widgets["keep_angles"] = self.w_keep_angles
+            widgets["cell_constraint"] = self.w_cell_constraint
+            widgets["keep_volume"] = self.w_keep_volume
+            widgets["keep_symmetry"] = self.w_keep_symmetry
             cell_task = self.task_combo.currentData() == "cell_opt"
             widgets["max_iter"] = (
                 self.w_cell_max_iter if cell_task else self.w_geo_max_iter)
@@ -6451,6 +6470,9 @@ class GenerateTab(QWidget):
             line_edit.clear()
         self.w_pressure.setValue(0.0)
         self.w_keep_angles.setChecked(False)
+        self.w_cell_constraint.setCurrentIndex(0)
+        self.w_keep_volume.setChecked(False)
+        self.w_keep_symmetry.setChecked(False)
         self.w_ensemble.setCurrentText("NVT")
         self.w_thermostat.setCurrentText("NOSE")
         self.w_temperature.setValue(300.0)
@@ -6875,6 +6897,9 @@ class GenerateTab(QWidget):
                                              self.w_cell_rms_force)
             spec.external_pressure = self.w_pressure.value()
             spec.keep_angles = self.w_keep_angles.isChecked()
+            spec.cell_constraint = self.w_cell_constraint.currentData() or "NONE"
+            spec.keep_volume = self.w_keep_volume.isChecked()
+            spec.keep_symmetry = self.w_keep_symmetry.isChecked()
         elif task == "md":
             self._apply_md_spec(spec)
         elif task == "freq":

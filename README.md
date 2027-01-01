@@ -591,6 +591,7 @@ electrons and removes magnetization/2 spin-beta electrons."
 | 受力轨迹 / frc 文件（第 5 节「输出」→「受力轨迹」） | `&MOTION/&PRINT/&FORCES`（MD / GEO_OPT / CELL_OPT 才写）+ `FORMAT`/`UNIT` | CP2K 的 **frc 文件**：每走一步写一帧原子受力，文件名 **`<项目名>-frc-1.xyz`**（`frc` 是写死的中间名，扩展名跟 FORMAT：XMOL/XYZ/EXTXYZ/ATOMIC → `.xyz`，DCD → `.dcd`）。默认**不写**；这个 print key 注册在 `print_level=HIGH`，MEDIUM 下必须显式 `&FORCES ON` 才生成。别和「打印受力」（`&FORCE_EVAL/&PRINT/&FORCES`，把力印进 `.out`）混了 |
 | 优化步长上限（GEO_OPT / CELL_OPT 页） | `&GEO_OPT/&BFGS`、`&GEO_OPT/&LBFGS`（以及 `&CELL_OPT/...`）的 `TRUST_RADIUS` | 一次优化步允许的最大位移（信赖半径），**单位 Å**（CP2K 给这个关键字声明的就是 angstrom）：BFGS 默认 0.25，调大容易不稳定；LBFGS 默认 -1 = 不用信任半径；**CG 没有这个关键字**（选 CG 时控件变灰、工具不写）。留空不写 = 用 CP2K 默认。注意它 ≠ `MAX_DR`（那是「两步位移小于多少算收敛」的收敛判据）。Cell_OPT 的 BFGS 被工具换成 LBFGS，步长也挂在 `&LBFGS` 下 |
 | 收敛阈值（GEO_OPT / CELL_OPT / NEB 页） | `MAX_DR` / `RMS_DR` / `MAX_FORCE` / `RMS_FORCE` | 四个框，**原子单位**（Bohr、Hartree/Bohr；不写 `[a.u.]` 注解）。CP2K 默认：MAX_DR 3.0E-3（BAND 2.0E-4）、RMS_DR 1.5E-3（BAND 1.0E-4）、MAX_FORCE 4.5E-4、RMS_FORCE 3.0E-4；**四个都满足**才算收敛。留空 = 用默认：GEO_OPT 仍像以前那样写 MAX_FORCE 4.5E-4 + RMS_FORCE 3.0E-4（其余不写），CELL_OPT 默认一个都不写，NEB 仍像以前那样写 MAX_FORCE 1.0E-3 + RMS_FORCE 5.0E-4（MAX_DR/RMS_DR 不写，走 CP2K 默认）；填了就把填的那个写进去（NEB 写进 `&MOTION/&BAND/&CONVERGENCE_CONTROL`）。注意它是「收敛判据」，和「步长上限」`TRUST_RADIUS` 不是一回事。CLI：`--max-dr` `--rms-dr` `--max-force` `--rms-force` |
+| **CELL_OPT 只优化指定方向**（CELL_OPT 页） | `&MOTION/&CELL_OPT/CONSTRAINT` + `KEEP_VOLUME` + `KEEP_SYMMETRY` | 「固定方向 CONSTRAINT」下拉：`NONE`（默认，全部优化，**不写这一行**）/ `X` / `Y` / `Z` / `XY` / `XZ` / `YZ` —— 填的是**固定**的方向，没列的才动（**只优化 z 选 `XY`**、只优化 x 选 `YZ`、只优化 y 选 `XZ`）；旁边还有「保持体积 KEEP_VOLUME」「保持对称性 KEEP_SYMMETRY」两个勾（默认不写），可和「固定晶胞角度 KEEP_ANGLES」一起用。CLI：`--cell-constraint XY` `--keep-volume` `--keep-symmetry` |
 | 氘代（第 1 节） | `&KIND H MASS 2.0141017781` | 只改核质量、不改电子结构：X–H 伸缩周期 ~10 → ~14 fs，**AIMD 步长可以从 0.5 fs 提到 1.0 fs**（省一半机时）。力场路线用不上（质量在 prmtop/PSF 里），详见「氘代（H→D）」一节 |
 
 
@@ -1127,10 +1128,10 @@ cp2kbuild-gui-2026.2.exe                :: 打包后的 exe，双击即可
 
 **「保存」/「复制」/「恢复默认」固定在左栏底部**（另一个真实反馈："这三个按钮能固定住吗"）。它们以前在滚动区**里面**、排在整张表单的最后，参数一多、窗口一矮就得先滚到底才能点；现在它们是滚动区外面的动作栏，表单怎么滚都不动。同一轮还修了"左栏有时候显示不完全"：面板需要 **710 px**，而默认栏位 700 px 减去竖滚动条只剩 **686 px**，于是横向滚动条一直在、每行右端被藏住。现在初始宽度是**算出来的**（`form_host.minimumSizeHint()` + 滚动条 + 余量，见 `GenerateTab._needed_form_width`），并把几处"一行塞太多控件"的地方改窄了：`&EACH`/`ADD_LAST` 那两行（九个控件要 650 px）改成**每行两段**、表格不再按列宽和向父面板要宽度（表格要 720 px 的列宽是自己横向滚动的事，`ExcelTable.minimumSizeHint` 覆写成 260）、按钮排成两行、几个长标签搬进「?」。自测里现在钉住了这件事：四种状态下都要求"视口 ≥ 内容最小宽度且没有横向滚动条"，并断言动作栏不在滚动区里、滚到顶或底位置不变。
 
-**每个参数旁边都有一个「?」**（共 258 个），鼠标悬浮显示这个参数该选什么、典型值是多少、最常见的坑是什么。
+**每个参数旁边都有一个「?」**（共 261 个），鼠标悬浮显示这个参数该选什么、典型值是多少、最常见的坑是什么。
 提示**只挂在「?」上**：悬浮输入框、下拉框、按钮本身不会弹出任何东西——否则那一条长提示会正好盖住你要填的那几个框。例如 CUTOFF 会告诉你"这是最需要自己收敛的参数，SZV≈350、DZVP≈400、TZVP≈600"，色散会告诉你"分子晶体/吸附/层状材料必须加，不加会算成几乎没有结合"。
 
-其中 160 个「?」**可以直接点击**打开对应的手册页（`&FORCE_EVAL/DFT/MGRID/CUTOFF` 之类），因为帮助里写的手册位置是拿内置手册数据库核对过的——写错会 404，所以自测里有一条专门检查这个。
+其中 163 个「?」**可以直接点击**打开对应的手册页（`&FORCE_EVAL/DFT/MGRID/CUTOFF` 之类），因为帮助里写的手册位置是拿内置手册数据库核对过的——写错会 404，所以自测里有一条专门检查这个。
 
 **外观（2026-11 一轮整理）**：`gui.py` 里那张样式表统一定义了控件的观感——
 输入框/下拉框圆角 + 聚焦时蓝色描边（灰掉时浅底浅字，一眼能看出"现在用不上"），
@@ -2300,7 +2301,7 @@ legacy/           已归档的旧实现（旧的 scan/converge 与它的假扫�
 | 「提示」级别的措辞 | 三个同族提示（`keyword-alias` / `keyword-underscore-dash` / `legacy-keyword`）改成**中文 + 明确说"不用改"**，并在「建议」里给出下一步（手册里的关键字名、`cp2kbuild keyword <名字>`）。起因是用户反馈：工具自己生成的 `&TOPOLOGY` 写的是 `CONNECTIVITY`（CP2K 回归测试里 842 次 vs `CONN_FILE_FORMAT` 33 次，短写法才是常见写法），于是每次校验自己的输出都会冒出两行英文提示，看着像出了问题 | 全部通过 |
 | 行尾策略 | `new`/`scan`/`*_run.sh`/`*_analyse.sh`/`.ssv`/GUI 保存的文件一律 LF（shell 脚本在 Linux 上必须 LF，CRLF 的 shebang 会直接 `not found`） | 全部 LF |
 | 截断能脚本（真跑） | 用真 `sh`：过 `sh -n`；`cutoff_inputs.sh` 生成每个参数点目录且值换对；假 `mpirun`/`cp2k` 桩跑 `cutoff_run.sh`；`cutoff_analyse.sh` 写出能量随 CUTOFF 变化的 `cutoff_data.ssv`（含每档网格点数、表头保持教程格式）；第 2 步填好 CUTOFF 后一路跑通、没填时拒绝运行；**并逐个目录解析生成的输入，断言第 2 步扫的是 REL_CUTOFF、CUTOFF 保持固定、且没有活着的 `&EXT_RESTART`**（前一条以前没查，漏掉了两行 `sed` 写反的 bug） | 全部通过 |
-| 界面帮助 | 258 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
+| 界面帮助 | 261 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
 | IDPP 初始路径（自己实现，不依赖 ASE/CP2K） | 按论文公式自写的 `cp2kbuild/idpp.py`：两端只差 H 从 +x 到 −x（线性插值会把 H 正好放在 O 上）→ 5 个镜像最小原子对距离 > 0.75 Å 且端点不变；弯折水分子转 90° → 原子对距离误差比线性插值小一半以上；`--images 2` 原样返回端点；原子顺序/元素不同报 ValueError；**S-IDPP**：同一对端点也生成 5 个镜像（对距离误差 0.100 Å 对线性 0.461 Å），未知方法报 ValueError，命令行 `idpp --method S_IDPP` 写出 3 个镜像，GUI「IDPP 方法」选 S-IDPP 生成 3 个镜像；**周期**：给 10 Å 晶胞时把产物里 −9 Å 的 H 展开到 +1 Å（`shifts=[(0,0,0),(-1,0,0)]`，`max_pair_change` 10→0），不给晶胞则不展开但报出 10 Å 的大跳变，`idpp --cell 10,10,10` 写出 1 Å 的镜像；`cp2kbuild idpp` 写出 4 个文件并打印路径（前缀 = `--project`，默认项目名 `cp2k`）；GUI 按钮（打桩 QInputDialog/QMessageBox）以项目名 `waterneb` 为前缀生成 5 个镜像（`waterneb-01.xyz` …）、填回列表、总镜像数归 0，预览与 CLI（`--project waterneb`）逐字节相同；进度回调单调 0→1、取消回调抛 IdppCancelled | 全部通过 |
 | NEB 保存时镜像跟着走 | `copy_replicas`：复制到目标目录并返回新路径；目标里同名不同内容 → 报冲突、不覆盖、保留原路径，`overwrite=True` 才覆盖；内容相同 → 复用；同名不同源 → 后者改名 `-2`；缺失 → 只报告；`band_section` 对和 .inp 同目录的镜像写裸文件名、其他保留路径；GUI「保存」把 5 个镜像复制进所选文件夹、输入里写裸文件名、列表换成新路径；`new --out` 也复制（`--stdout` 不复制） | 全部通过 |
 | SCF 路线的联动界面 | OT/对角化两块按实际路线显示或隐藏；`ADDED_MOS`、`&MIXING`、`ENERGY_GAP`、`SAFE_DIIS`、`STEPSIZE` 的灰显条件逐条断言（换预条件子/最小化器/线搜索就跟着变）；下拉框里的取值逐个对照手册枚举，多一个就报错 | 全部通过 |

@@ -2,7 +2,7 @@
 
 `cp2kbuild/couplings.py` 里的 `RULES` 是唯一来源：界面按它灰掉用不上的控件（原因写在该行的「?」上）、命令行按它对「给了却不会生效」的参数发警告、`tools/selftest.py` 逐条验证（每条都要能找到一个让它失效的输入、给出对应标志时会警告、默认值不误报）。
 
-共 185 条（其中 9 条是**界面/库独有**：命令行已冻结，没有对应开关，表里写「—」）。每一行都附了依据（手册页面或 CP2K 源码文件）。
+共 188 条（其中 9 条是**界面/库独有**：命令行已冻结，没有对应开关，表里写「—」）。每一行都附了依据（手册页面或 CP2K 源码文件）。
 
 | 参数（Spec 字段） | 命令行 | 只在……时生效 | 依据 |
 |---|---|---|---|
@@ -145,6 +145,9 @@
 | `rms_force` | `--rms-force` | 几何优化 / 晶胞优化 / NEB 有受力收敛判据（MAX_FORCE / RMS_FORCE） | `MOTION/GEO_OPT/RMS_FORCE, MOTION/CELL_OPT/RMS_FORCE, MOTION/BAND/CONVERGENCE_CONTROL/RMS_FORCE` |
 | `external_pressure` | `--external-pressure` | 外压只对变胞优化有意义 | `MOTION/CELL_OPT/EXTERNAL_PRESSURE` |
 | `keep_angles` | `--keep-angles` | 固定晶胞角度只对变胞优化有意义 | `MOTION/CELL_OPT/KEEP_ANGLES` |
+| `cell_constraint` | `--cell-constraint` | 固定晶胞方向（CONSTRAINT）只对变胞优化有意义 | `MOTION/CELL_OPT/CONSTRAINT` |
+| `keep_volume` | `--keep-volume` | 保持体积（KEEP_VOLUME）只对变胞优化有意义 | `MOTION/CELL_OPT/KEEP_VOLUME` |
+| `keep_symmetry` | `--keep-symmetry` | 保持对称性（KEEP_SYMMETRY）只对变胞优化有意义 | `MOTION/CELL_OPT/KEEP_SYMMETRY` |
 | `ensemble` | `--ensemble` | 系综是 MD 的设置 | `MOTION/MD/ENSEMBLE` |
 | `thermostat` | `--thermostat` | （随任务/取值变化，见实现） | `cp2kbuild/recipes.py:md_section` |
 | `temperature_annealing` | `--temperature-annealing` | 温度斜坡只对 LANGEVIN 生效：`TEMPERATURE_ANNEALING` 的那个乘法写在 `SUBROUTINE langevin` 里，手册也写着 "works only for the Langevin ensemble"；别的系综下它一声不响什么都不做 | `MOTION/MD/TEMPERATURE_ANNEALING` |
