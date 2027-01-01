@@ -1127,7 +1127,7 @@ cp2kbuild-gui-2026.2.exe                :: 打包后的 exe，双击即可
 
 **「保存」/「复制」/「恢复默认」固定在左栏底部**（另一个真实反馈："这三个按钮能固定住吗"）。它们以前在滚动区**里面**、排在整张表单的最后，参数一多、窗口一矮就得先滚到底才能点；现在它们是滚动区外面的动作栏，表单怎么滚都不动。同一轮还修了"左栏有时候显示不完全"：面板需要 **710 px**，而默认栏位 700 px 减去竖滚动条只剩 **686 px**，于是横向滚动条一直在、每行右端被藏住。现在初始宽度是**算出来的**（`form_host.minimumSizeHint()` + 滚动条 + 余量，见 `GenerateTab._needed_form_width`），并把几处"一行塞太多控件"的地方改窄了：`&EACH`/`ADD_LAST` 那两行（九个控件要 650 px）改成**每行两段**、表格不再按列宽和向父面板要宽度（表格要 720 px 的列宽是自己横向滚动的事，`ExcelTable.minimumSizeHint` 覆写成 260）、按钮排成两行、几个长标签搬进「?」。自测里现在钉住了这件事：四种状态下都要求"视口 ≥ 内容最小宽度且没有横向滚动条"，并断言动作栏不在滚动区里、滚到顶或底位置不变。
 
-**每个参数旁边都有一个「?」**（共 255 个），鼠标悬浮显示这个参数该选什么、典型值是多少、最常见的坑是什么。
+**每个参数旁边都有一个「?」**（共 257 个），鼠标悬浮显示这个参数该选什么、典型值是多少、最常见的坑是什么。
 提示**只挂在「?」上**：悬浮输入框、下拉框、按钮本身不会弹出任何东西——否则那一条长提示会正好盖住你要填的那几个框。例如 CUTOFF 会告诉你"这是最需要自己收敛的参数，SZV≈350、DZVP≈400、TZVP≈600"，色散会告诉你"分子晶体/吸附/层状材料必须加，不加会算成几乎没有结合"。
 
 其中 160 个「?」**可以直接点击**打开对应的手册页（`&FORCE_EVAL/DFT/MGRID/CUTOFF` 之类），因为帮助里写的手册位置是拿内置手册数据库核对过的——写错会 404，所以自测里有一条专门检查这个。
@@ -1682,6 +1682,13 @@ python -m cp2kbuild scan --input system.inp --outdir cutoff_test ^
 ::   sh rel_cutoff_inputs.sh && sh rel_cutoff_run.sh && sh rel_cutoff_analyse.sh
 ```
 
+`cutoff_run.sh` / `rel_cutoff_run.sh` 开头那几个机器相关的变量：程序默认 **`cp2k.psmp`**
+（官方教程的脚本是 `cp2k.popt`；要改就 `--cp2k-bin`），**总核数**（`no_proc_to_use`，默认 16，
+`--no-proc-to-use`）和**每任务核数**（`no_proc_per_calc`，默认 2，`--no-proc-per-calc`，
+写成 `mpirun -np N cp2k.psmp …`）；同时最多跑 `总核数 ÷ 每任务核数` 个参数点。界面的「扫描」
+页有这两个核数控件（改过会记住），生成后也能直接在脚本里改。界面上「输出目录」留空时的
+默认值 = **工作目录**（文件 → 设置工作目录）或当前目录。
+
 默认值就是官方脚本自己那两行：**CUTOFF `50 100 150 200 250 300 350 400 450 500`**（第 1 步）、
 **REL_CUTOFF `10 20 30 40 50 60 70 80 90 100`**（第 2 步），第 1 步固定
 **REL_CUTOFF = 60 Ry**。第 2 步那个固定的 CUTOFF 可以留空——脚本里会先写 `CHANGE_ME`，
@@ -1693,6 +1700,13 @@ python -m cp2kbuild scan --input system.inp --outdir cutoff_test ^
 判断没法拿真实数据验证；而 `grep` + `gnuplot` 你自己在服务器上看，比工具猜的规则可靠。
 `*_analyse.sh` 写出的 `.ssv` 就是教程那个格式（第一列参数、第二列总能、后面每档网格点数），
 拖进 gnuplot/Excel 即可。旧的那套解析器（约 1000 行）留在 `legacy/` 里，需要时可以翻。
+
+**以 root 跑 `mpirun`**（容器里常见）时，OpenMPI 默认直接拒绝：
+`mpirun has detected an attempt to run as root`。`cutoff_run.sh` / `rel_cutoff_run.sh`
+（以及温度程序的 `run_program.sh`）开头会在 `id -u` 为 0 时自动设
+`OMPI_ALLOW_RUN_AS_ROOT=1` 和 `OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1` 放行（你已设的值保留；
+MPICH/Intel MPI 不认这两个变量，设了无害）。等价的临时办法：`export OMPI_ALLOW_RUN_AS_ROOT=1
+OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1`，或给 `mpirun` 手工加 `--allow-run-as-root`（OpenMPI 专有）。
 
 **工具比手抄教程多做的三件事**（都是为了不让测试白跑）：
 
@@ -1837,6 +1851,11 @@ mpirun -np 64 cp2k.psmp -i stage02_heat_300to500K.inp -o stage02_heat_300to500K.
 并行度≈ `-np × OMP`，别超过节点物理核数（64×2 通常就是一台双路机器；纯 MPI 就把 OMP 设 1）。
 **注意这是"段内"的并行度：段与段之间永远是串行的链条**，所以调大它不会让程序变快，只会让每段更快。
 这些机器相关的设置会被界面记住（和输出目录一样），下次打开不用重填。
+
+以 root 跑 `mpirun`（容器里常见）时 OpenMPI 会拒绝（`mpirun has detected an attempt to
+run as root`）：`run_program.sh` 开头会在 `id -u` 为 0 时自动设
+`OMPI_ALLOW_RUN_AS_ROOT=1` / `OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1` 放行（你已设的值保留；
+MPICH/Intel MPI 不认这两个变量，设了无害）。`cutoff_run.sh` 同理。
 
 输出目录那一行有 **「浏览…」**（走系统的目录选择框，Windows 上就是资源管理器）和 **「打开目录」**
 （在文件管理器里打开当前目录，生成完一键就能看到写了什么；目录不存在时它是灰的）。
@@ -2278,7 +2297,7 @@ legacy/           已归档的旧实现（旧的 scan/converge 与它的假扫�
 | 「提示」级别的措辞 | 三个同族提示（`keyword-alias` / `keyword-underscore-dash` / `legacy-keyword`）改成**中文 + 明确说"不用改"**，并在「建议」里给出下一步（手册里的关键字名、`cp2kbuild keyword <名字>`）。起因是用户反馈：工具自己生成的 `&TOPOLOGY` 写的是 `CONNECTIVITY`（CP2K 回归测试里 842 次 vs `CONN_FILE_FORMAT` 33 次，短写法才是常见写法），于是每次校验自己的输出都会冒出两行英文提示，看着像出了问题 | 全部通过 |
 | 行尾策略 | `new`/`scan`/`*_run.sh`/`*_analyse.sh`/`.ssv`/GUI 保存的文件一律 LF（shell 脚本在 Linux 上必须 LF，CRLF 的 shebang 会直接 `not found`） | 全部 LF |
 | 截断能脚本（真跑） | 用真 `sh`：过 `sh -n`；`cutoff_inputs.sh` 生成每个参数点目录且值换对；假 `mpirun`/`cp2k` 桩跑 `cutoff_run.sh`；`cutoff_analyse.sh` 写出能量随 CUTOFF 变化的 `cutoff_data.ssv`（含每档网格点数、表头保持教程格式）；第 2 步填好 CUTOFF 后一路跑通、没填时拒绝运行；**并逐个目录解析生成的输入，断言第 2 步扫的是 REL_CUTOFF、CUTOFF 保持固定、且没有活着的 `&EXT_RESTART`**（前一条以前没查，漏掉了两行 `sed` 写反的 bug） | 全部通过 |
-| 界面帮助 | 255 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
+| 界面帮助 | 257 个「?」都有实质内容、每条帮助都挂到了控件上、帮助里引用的手册位置都真实存在（否则点击会 404） | 全部通过 |
 | IDPP 初始路径（自己实现，不依赖 ASE/CP2K） | 按论文公式自写的 `cp2kbuild/idpp.py`：两端只差 H 从 +x 到 −x（线性插值会把 H 正好放在 O 上）→ 5 个镜像最小原子对距离 > 0.75 Å 且端点不变；弯折水分子转 90° → 原子对距离误差比线性插值小一半以上；`--images 2` 原样返回端点；原子顺序/元素不同报 ValueError；**S-IDPP**：同一对端点也生成 5 个镜像（对距离误差 0.100 Å 对线性 0.461 Å），未知方法报 ValueError，命令行 `idpp --method S_IDPP` 写出 3 个镜像，GUI「IDPP 方法」选 S-IDPP 生成 3 个镜像；**周期**：给 10 Å 晶胞时把产物里 −9 Å 的 H 展开到 +1 Å（`shifts=[(0,0,0),(-1,0,0)]`，`max_pair_change` 10→0），不给晶胞则不展开但报出 10 Å 的大跳变，`idpp --cell 10,10,10` 写出 1 Å 的镜像；`cp2kbuild idpp` 写出 4 个文件并打印路径（前缀 = `--project`，默认项目名 `cp2k`）；GUI 按钮（打桩 QInputDialog/QMessageBox）以项目名 `waterneb` 为前缀生成 5 个镜像（`waterneb-01.xyz` …）、填回列表、总镜像数归 0，预览与 CLI（`--project waterneb`）逐字节相同；进度回调单调 0→1、取消回调抛 IdppCancelled | 全部通过 |
 | NEB 保存时镜像跟着走 | `copy_replicas`：复制到目标目录并返回新路径；目标里同名不同内容 → 报冲突、不覆盖、保留原路径，`overwrite=True` 才覆盖；内容相同 → 复用；同名不同源 → 后者改名 `-2`；缺失 → 只报告；`band_section` 对和 .inp 同目录的镜像写裸文件名、其他保留路径；GUI「保存」把 5 个镜像复制进所选文件夹、输入里写裸文件名、列表换成新路径；`new --out` 也复制（`--stdout` 不复制） | 全部通过 |
 | SCF 路线的联动界面 | OT/对角化两块按实际路线显示或隐藏；`ADDED_MOS`、`&MIXING`、`ENERGY_GAP`、`SAFE_DIIS`、`STEPSIZE` 的灰显条件逐条断言（换预条件子/最小化器/线搜索就跟着变）；下拉框里的取值逐个对照手册枚举，多一个就报错 | 全部通过 |

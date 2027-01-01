@@ -10033,12 +10033,28 @@ class ScanTab(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(splitter)
-        self.w_scan_outdir.setText(str(self.settings.value("scan_outdir", "") or ""))
+        stored = str(self.settings.value("scan_outdir", "") or "").strip()
+        # default export path = the working directory (文件 → 设置工作目录) or cwd
+        self.w_scan_outdir.setText(stored or self._default_outdir())
+        for key, widget, fallback in (
+                ("scan_total_cores", self.w_scan_total_cores, 16),
+                ("scan_cores_per_calc", self.w_scan_cores_per_calc, 2)):
+            try:
+                widget.setValue(int(float(
+                    self.settings.value(key, fallback) or fallback)))
+            except (TypeError, ValueError):
+                widget.setValue(fallback)
+        self._update_parallel_note()
         # closeEvent writes this, so read it back: otherwise the 「已有输入」
         # channel is empty again on every start
         self.w_source_file.setText(
             str(self.settings.value("scan_source_file", "") or ""))
         self._source_changed()
+
+    def _default_outdir(self) -> str:
+        """The default export path: the working directory or the current one."""
+        work = configured_workdir(self.settings)
+        return str(work) if work is not None else str(Path.cwd())
 
     def _source_group(self) -> QGroupBox:
         box = QGroupBox("1. 用哪份输入")
@@ -10125,7 +10141,8 @@ class ScanTab(QWidget):
         row.addWidget(QLabel("输出目录"))
         row.addWidget(HelpBadge(HELP["scan_outdir"]))
         self.w_scan_outdir = QLineEdit()
-        self.w_scan_outdir.setPlaceholderText("例如 E:\\work\\cutoff_test")
+        self.w_scan_outdir.setPlaceholderText(
+            "留空 = 工作目录（文件 → 设置工作目录）或当前目录")
         browse = QToolButton()
         browse.setText("浏览…")
         browse.clicked.connect(self.browse_outdir)
@@ -10133,11 +10150,45 @@ class ScanTab(QWidget):
         row.addWidget(browse)
         layout.addLayout(row)
 
+        cores_row = QHBoxLayout()
+        cores_row.addWidget(QLabel("总核数"))
+        cores_row.addWidget(HelpBadge(HELP["scan_total_cores"]))
+        self.w_scan_total_cores = QSpinBox()
+        self.w_scan_total_cores.setRange(1, 9999)
+        self.w_scan_total_cores.setValue(16)
+        self.w_scan_total_cores.setSuffix(" 核")
+        cores_row.addWidget(self.w_scan_total_cores)
+        cores_row.addSpacing(18)
+        cores_row.addWidget(QLabel("每任务核数"))
+        cores_row.addWidget(HelpBadge(HELP["scan_cores_per_calc"]))
+        self.w_scan_cores_per_calc = QSpinBox()
+        self.w_scan_cores_per_calc.setRange(1, 9999)
+        self.w_scan_cores_per_calc.setValue(2)
+        self.w_scan_cores_per_calc.setSuffix(" 核")
+        cores_row.addWidget(self.w_scan_cores_per_calc)
+        cores_row.addStretch(1)
+        layout.addLayout(cores_row)
+        self.scan_parallel_note = QLabel()
+        self.scan_parallel_note.setStyleSheet("color:#555;")
+        layout.addWidget(self.scan_parallel_note)
+        self.w_scan_total_cores.valueChanged.connect(self._update_parallel_note)
+        self.w_scan_cores_per_calc.valueChanged.connect(self._update_parallel_note)
+
         self.scan_button = QPushButton("生成 template.inp + 6 个脚本")
         self.scan_button.setDefault(True)
         self.scan_button.clicked.connect(self.run_scan)
         layout.addWidget(self.scan_button)
         return box
+
+    def _update_parallel_note(self, *_) -> None:
+        total = self.w_scan_total_cores.value()
+        per = self.w_scan_cores_per_calc.value()
+        count = max(1, total // per)
+        text = (f"同时最多跑 {count} 个参数点（总核数 {total} ÷ 每任务 {per}；"
+                "每个点是 mpirun -np 每任务核数）")
+        if per > total:
+            text += "；每任务核数比总核数还大，只会串行跑"
+        self.scan_parallel_note.setText(text)
 
     # -- state ------------------------------------------------------------- #
     def set_backend(self, index: DataIndex | None, db: ManualDB | None) -> None:
@@ -10210,10 +10261,8 @@ class ScanTab(QWidget):
             self._notify("warn", "请先选输入文件",
                          "「已有输入」这个来源要从一份现成的 .inp 出发。")
             return -1
-        outdir = self.w_scan_outdir.text().strip()
-        if not outdir:
-            self._notify("warn", "请先选输出目录", "生成的 7 个文件写到哪个目录？")
-            return -1
+        outdir = self.w_scan_outdir.text().strip() or self._default_outdir()
+        self.w_scan_outdir.setText(outdir)
         fixed = self.w_fixed_cutoff.text().strip()
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
@@ -10233,7 +10282,9 @@ class ScanTab(QWidget):
                 rel_cutoffs=self.w_rel_cutoffs.text(),
                 fixed_rel_cutoff=self.w_rel_cutoff.value(),
                 fixed_cutoff=float(fixed) if fixed else None,
-                grid_protocol=not self.w_keep_template.isChecked())
+                grid_protocol=not self.w_keep_template.isChecked(),
+                no_proc_to_use=self.w_scan_total_cores.value(),
+                no_proc_per_calc=self.w_scan_cores_per_calc.value())
         except (ValueError, OSError) as exc:
             self._notify("error", "生成失败", str(exc))
             self.scan_log.setPlainText(str(exc))
@@ -10450,6 +10501,10 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:  # noqa: N802
         self.settings.setValue("scan_outdir", self.scan_tab.w_scan_outdir.text())
         self.settings.setValue("scan_source_file", self.scan_tab.w_source_file.text())
+        self.settings.setValue("scan_total_cores",
+                               self.scan_tab.w_scan_total_cores.value())
+        self.settings.setValue("scan_cores_per_calc",
+                               self.scan_tab.w_scan_cores_per_calc.value())
         generate = self.generate
         if hasattr(generate, "w_program_outdir"):
             # the machine's launch settings are worth remembering: they are the

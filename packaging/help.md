@@ -2,7 +2,7 @@
 
 鼠标悬浮在界面上任意「?」上就会显示下面这些内容；带手册链接的「?」还可以点击直接打开对应的手册页。
 
-共 231 条。
+共 233 条。
 
 ## 结构
 
@@ -1184,6 +1184,7 @@ CP2K 自己的 Langevin 例子分别用 0.001 / 0.01 / 0.1，可以照抄。
 • **OMP N** —— 每个进程几个 OpenMP 线程（默认 **2**，脚本里写成 `export OMP_NUM_THREADS=2`）。
 所以并行度 ≈ N × OMP，别超过节点上的物理核数：64 × 2 = 128 线程通常就意味着一台双路机器；纯 MPI 就把 OMP 设成 1。**段与段仍然是串行的**（后一段要读前一段的 restart 和波函数），这里调的是**一段内部**的并行度。
 `--bind-to none` 这类额外参数脚本里留了 `mpirun_extra` 变量：它是 OpenMPI 专有选项（官方 CUTOFF 脚本在同时起多个作业时用），MPICH/Intel MPI 不认——工具默认不写。
+以 root 跑（容器里常见）时 OpenMPI 会拒绝起进程（「mpirun has detected an attempt to run as root」）：脚本在 root 下自动设 `OMPI_ALLOW_RUN_AS_ROOT=1` / `OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1` 放行（你已设的值保留；MPICH/Intel MPI 不认这两个变量，设了无害）。
 
 ## program_resume
 
@@ -2720,9 +2721,26 @@ REL_CUTOFF 决定每个高斯函数被放到哪一档网格上：太小，函数
 
 *标识*：`scan_outdir`
 
-七个文件写到哪里（目录不存在会自动建）：
+七个文件写到哪里（目录不存在会自动建）；留空 = 工作目录（文件 → 设置工作目录）或当前目录：
 `template.inp`、`cutoff_inputs.sh`、`cutoff_run.sh`、`cutoff_analyse.sh`、`rel_cutoff_inputs.sh`、`rel_cutoff_run.sh`、`rel_cutoff_analyse.sh`，外加要一起复制的基组/赝势/`@INCLUDE` 文件。
 整个目录拷到服务器上就能用（脚本是 POSIX `sh`，`sh script.sh`、`bash script.sh`、`./script.sh` 都能跑）。
+以 root 跑（容器里常见）时 OpenMPI 会拒绝起进程（「mpirun has detected an attempt to run as root」）：`cutoff_run.sh` / `rel_cutoff_run.sh` 在 root 下自动设 `OMPI_ALLOW_RUN_AS_ROOT=1` / `OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1` 放行（你已设的值保留；MPICH/Intel MPI 不认这两个变量，设了无害）。
+
+## scan_total_cores
+
+*标识*：`scan_total_cores`
+
+整次扫描最多用多少核 = 脚本开头的 `no_proc_to_use`（默认 16）。
+同时最多跑 `总核数 ÷ 每任务核数` 个参数点（每个点一次 `mpirun -np 每任务核数`），多了就等前面的跑完（脚本里的 `wait`）。
+写进 `cutoff_run.sh` / `rel_cutoff_run.sh` 开头，生成后还能在脚本里再改；命令行 `--no-proc-to-use`。
+
+## scan_cores_per_calc
+
+*标识*：`scan_cores_per_calc`
+
+每个参数点用多少核 = 脚本开头的 `no_proc_per_calc`（默认 2），写成 `mpirun -np N cp2k.psmp …`。
+总核数 ÷ 每任务核数 = 同时跑几个参数点；每任务核数比总核数还大时只会串行跑 1 个。
+写进 `cutoff_run.sh` / `rel_cutoff_run.sh` 开头，生成后还能在脚本里再改；命令行 `--no-proc-per-calc`。
 
 ## scan_result
 

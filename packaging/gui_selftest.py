@@ -4425,6 +4425,11 @@ def main() -> int:
           "来源下拉框就是两条通道：生成页参数 / 已有输入")
     check(scan.w_source.currentData() == "structure",
           "默认走「用生成输入页此刻的参数」（不用先准备文件）")
+    check(scan.w_scan_total_cores.value() == 16
+          and scan.w_scan_cores_per_calc.value() == 2,
+          "扫描默认总核数 16 / 每任务核数 2")
+    check(bool(scan.w_scan_outdir.text().strip()),
+          f"输出目录默认已填（工作目录或当前目录）：{scan.w_scan_outdir.text()}")
 
     # ---- A. an input that already has the placeholders: byte-identical ------ #
     tutorial = work / "system.inp"
@@ -4460,6 +4465,26 @@ def main() -> int:
              "--cutoffs", "50,100", "--rel-cutoffs", "10,20",
              "--fixed-cutoff", "100"])
     compare_tree("带占位符的输入", work / "gui_a", work / "cli_a")
+    gui_run = (work / "gui_a" / "cutoff_run.sh").read_text(encoding="utf-8")
+    check("cp2k_bin=cp2k.psmp" in gui_run and "no_proc_to_use=16" in gui_run
+          and "no_proc_per_calc=2" in gui_run
+          and "OMPI_ALLOW_RUN_AS_ROOT" in gui_run,
+          "run 脚本默认写 cp2k.psmp / 总核数 16 / 每任务 2，并带 root 放行变量")
+    # 总核数 / 每任务核数控件 → 脚本变量，和 CLI 同名开关一致
+    scan.w_scan_total_cores.setValue(32)
+    scan.w_scan_cores_per_calc.setValue(4)
+    scan.w_scan_outdir.setText(str(work / "gui_cores"))
+    check(scan.run_scan() == 0, "改总核数/每任务核数后也能生成")
+    cores_run = (work / "gui_cores" / "cutoff_run.sh").read_text(encoding="utf-8")
+    check("no_proc_to_use=32" in cores_run and "no_proc_per_calc=4" in cores_run,
+          "总核数 32 / 每任务 4 写进 run 脚本")
+    run_cli(["scan", "--input", str(tutorial), "--outdir", str(work / "cli_cores"),
+             "--cutoffs", "50,100", "--rel-cutoffs", "10,20",
+             "--fixed-cutoff", "100", "--no-proc-to-use", "32",
+             "--no-proc-per-calc", "4"])
+    compare_tree("总核数/每任务核数", work / "gui_cores", work / "cli_cores")
+    scan.w_scan_total_cores.setValue(16)
+    scan.w_scan_cores_per_calc.setValue(2)
 
     # ---- B. a literal input: the tab plants the placeholders ---------------- #
     # and its RUN_TYPE is forced to ENERGY - a grid scan compares total energies,

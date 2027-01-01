@@ -208,6 +208,17 @@ def build_parser() -> argparse.ArgumentParser:
                            "IGNORE_CONVERGENCE_FAILURE + OUTER_SCF MAX_SCF 0 + "
                            "SCF_GUESS ATOMIC). Without this the template runs one "
                            "SCF step per parameter point, as cp2k.org's scripts do")
+    scan.add_argument("--cp2k-bin", default="cp2k.psmp", metavar="EXE",
+                      help="CP2K executable for the run scripts' cp2k_bin= "
+                           "(default cp2k.psmp; the tutorial's scripts use "
+                           "cp2k.popt)")
+    scan.add_argument("--no-proc-to-use", type=int, default=16, metavar="N",
+                      help="total cores for the whole scan (script variable "
+                           "no_proc_to_use, default 16).  no_proc_to_use // "
+                           "no_proc_per_calc parameter points run at the same time")
+    scan.add_argument("--no-proc-per-calc", type=int, default=2, metavar="N",
+                      help="cores (MPI ranks) per parameter point (script variable "
+                           "no_proc_per_calc, default 2; written as mpirun -np N)")
     # add_common's --cutoff means "&MGRID CUTOFF in the input", which here is the
     # number the placeholders replace - say so instead of letting it look useful.
     # The restart chain is dropped for the same reason: a grid scan may not read
@@ -2279,7 +2290,9 @@ def cmd_scan(args) -> int:
             source, args.outdir, cutoffs=args.cutoffs,
             rel_cutoffs=args.rel_cutoffs, fixed_rel_cutoff=args.rel_cutoff,
             fixed_cutoff=args.fixed_cutoff,
-            grid_protocol=not getattr(args, "keep_template", False))
+            grid_protocol=not getattr(args, "keep_template", False),
+            cp2k_bin=args.cp2k_bin, no_proc_to_use=args.no_proc_to_use,
+            no_proc_per_calc=args.no_proc_per_calc)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     if args.cutoff is not None:

@@ -1203,7 +1203,11 @@ HELP: dict[str, Help] = {
         "双路机器；纯 MPI 就把 OMP 设成 1。**段与段仍然是串行的**（后一段要读前一段的 "
         "restart 和波函数），这里调的是**一段内部**的并行度。\n"
         "`--bind-to none` 这类额外参数脚本里留了 `mpirun_extra` 变量：它是 OpenMPI 专有选项"
-        "（官方 CUTOFF 脚本在同时起多个作业时用），MPICH/Intel MPI 不认——工具默认不写。"),
+        "（官方 CUTOFF 脚本在同时起多个作业时用），MPICH/Intel MPI 不认——工具默认不写。\n"
+        "以 root 跑（容器里常见）时 OpenMPI 会拒绝起进程（「mpirun has detected an attempt "
+        "to run as root」）：脚本在 root 下自动设 `OMPI_ALLOW_RUN_AS_ROOT=1` / "
+        "`OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1` 放行（你已设的值保留；MPICH/Intel MPI 不认"
+        "这两个变量，设了无害）。"),
     "program_resume": Help(
         "**跳过已经跑完的段**（断点续跑）。判据是 `<段名>-1.restart` 比 `<段名>.inp` 新："
         "那个文件只有一段**真的跑完**才会出现（由 `run_program.sh` 在段末复制生成），"
@@ -2805,12 +2809,30 @@ HELP: dict[str, Help] = {
         "适合你想保留自己的 SCF 设置、或者想连 SCF 一起测的情况。"
         "命令行对应 `--keep-template`。"),
     "scan_outdir": Help(
-        "七个文件写到哪里（目录不存在会自动建）：\n"
+        "七个文件写到哪里（目录不存在会自动建）；留空 = 工作目录"
+        "（文件 → 设置工作目录）或当前目录：\n"
         "`template.inp`、`cutoff_inputs.sh`、`cutoff_run.sh`、`cutoff_analyse.sh`、"
         "`rel_cutoff_inputs.sh`、`rel_cutoff_run.sh`、`rel_cutoff_analyse.sh`，"
         "外加要一起复制的基组/赝势/`@INCLUDE` 文件。\n"
         "整个目录拷到服务器上就能用（脚本是 POSIX `sh`，"
-        "`sh script.sh`、`bash script.sh`、`./script.sh` 都能跑）。"),
+        "`sh script.sh`、`bash script.sh`、`./script.sh` 都能跑）。\n"
+        "以 root 跑（容器里常见）时 OpenMPI 会拒绝起进程（「mpirun has detected an "
+        "attempt to run as root」）：`cutoff_run.sh` / `rel_cutoff_run.sh` 在 root 下"
+        "自动设 `OMPI_ALLOW_RUN_AS_ROOT=1` / `OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1` 放行"
+        "（你已设的值保留；MPICH/Intel MPI 不认这两个变量，设了无害）。"),
+    "scan_total_cores": Help(
+        "整次扫描最多用多少核 = 脚本开头的 `no_proc_to_use`（默认 16）。\n"
+        "同时最多跑 `总核数 ÷ 每任务核数` 个参数点（每个点一次 `mpirun -np "
+        "每任务核数`），多了就等前面的跑完（脚本里的 `wait`）。\n"
+        "写进 `cutoff_run.sh` / `rel_cutoff_run.sh` 开头，生成后还能在脚本里再改；"
+        "命令行 `--no-proc-to-use`。"),
+    "scan_cores_per_calc": Help(
+        "每个参数点用多少核 = 脚本开头的 `no_proc_per_calc`（默认 2），"
+        "写成 `mpirun -np N cp2k.psmp …`。\n"
+        "总核数 ÷ 每任务核数 = 同时跑几个参数点；每任务核数比总核数还大时只会"
+        "串行跑 1 个。\n"
+        "写进 `cutoff_run.sh` / `rel_cutoff_run.sh` 开头，生成后还能在脚本里再改；"
+        "命令行 `--no-proc-per-calc`。"),
     "scan_result": Help(
         "生成结果：写了哪些文件、要复制哪些文件，以及**工具自己做的判断**——\n"
         "• 输入里有没有可替换的 `CUTOFF`/`REL_CUTOFF`（没有会点名）；\n"

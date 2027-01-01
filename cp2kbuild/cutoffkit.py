@@ -669,7 +669,9 @@ def inputs_script(*, keyword: str, values, fixed_name: str, fixed_value,
     return "\n".join(lines)
 
 
-def run_script(*, keyword: str, values, input_name: str, output_name: str) -> str:
+def run_script(*, keyword: str, values, input_name: str, output_name: str,
+               cp2k_bin: str = "cp2k.psmp", no_proc_to_use: int = 16,
+               no_proc_per_calc: int = 2) -> str:
     """``cutoff_run.sh`` / ``rel_cutoff_run.sh``: run the jobs."""
     var = keyword.lower() + "s"
     work_prefix = "cutoff" if keyword == "CUTOFF" else "rel_cutoff"
@@ -680,9 +682,17 @@ def run_script(*, keyword: str, values, input_name: str, output_name: str) -> st
     lines += [
         "",
         "mpirun_bin=mpirun",
-        "cp2k_bin=cp2k.popt",
-        "no_proc_per_calc=2",
-        "no_proc_to_use=16",
+        f"cp2k_bin={cp2k_bin}",
+        f"no_proc_per_calc={int(no_proc_per_calc)}",
+        f"no_proc_to_use={int(no_proc_to_use)}",
+        "",
+        "# OpenMPI 默认不允许以 root 跑 mpirun（容器、HPC 登录节点常是 root）。",
+        "# 只有 root 时才补这两个变量放行（你已设的值保留）；MPICH/Intel MPI 不认",
+        "# 这两个变量，设了也无害。",
+        'if [ "$(id -u)" = "0" ] ; then',
+        "    export OMPI_ALLOW_RUN_AS_ROOT=${OMPI_ALLOW_RUN_AS_ROOT:-1}",
+        "    export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=${OMPI_ALLOW_RUN_AS_ROOT_CONFIRM:-1}",
+        "fi",
         "",
         f'{var}="{_shell_list(values)}"',
         f"input_file={input_name}",
@@ -798,7 +808,10 @@ def build_cutoff_study(source, outdir: str | Path, *,
                        cutoffs=None, rel_cutoffs=None,
                        fixed_rel_cutoff: float = DEFAULT_FIXED_REL_CUTOFF,
                        fixed_cutoff: float | None = None,
-                       grid_protocol: bool = True) -> CutoffPlan:
+                       grid_protocol: bool = True,
+                       cp2k_bin: str = "cp2k.psmp",
+                       no_proc_to_use: int = 16,
+                       no_proc_per_calc: int = 2) -> CutoffPlan:
     """Write ``template.inp`` + the six scripts into ``outdir``.
 
     ``source`` is a :class:`StudySource` (see :func:`source_from_input` and
@@ -809,6 +822,11 @@ def build_cutoff_study(source, outdir: str | Path, *,
     ``&OUTER_SCF MAX_SCF 0`` + ``SCF_GUESS ATOMIC``, so every parameter point
     costs one SCF step instead of a converged SCF.  ``False`` keeps the input
     exactly as it was written (``--keep-template``).
+
+    ``cp2k_bin`` / ``no_proc_to_use`` (cores available for the whole scan) /
+    ``no_proc_per_calc`` (MPI ranks per parameter point) become the variables at
+    the top of ``cutoff_run.sh`` / ``rel_cutoff_run.sh``; ``no_proc_to_use /
+    no_proc_per_calc`` points run at the same time.
     """
     if not isinstance(source, StudySource):
         source = source_from_input(source)
@@ -820,6 +838,18 @@ def build_cutoff_study(source, outdir: str | Path, *,
     if fixed_rel_cutoff is None:
         fixed_rel_cutoff = DEFAULT_FIXED_REL_CUTOFF
     fixed_step2 = CHANGE_ME if fixed_cutoff in (None, "") else float(fixed_cutoff)
+    try:
+        no_proc_to_use = int(no_proc_to_use)
+        no_proc_per_calc = int(no_proc_per_calc)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("总核数 / 每任务核数必须是整数") from exc
+    if no_proc_to_use < 1 or no_proc_per_calc < 1:
+        raise ValueError(
+            f"总核数 / 每任务核数必须是正整数（收到 {no_proc_to_use} / "
+            f"{no_proc_per_calc}）")
+    if not str(cp2k_bin or "").strip():
+        raise ValueError("CP2K 可执行文件不能为空（脚本里 cp2k_bin=…）")
+    cp2k_bin = str(cp2k_bin).strip()
 
     # a grid study is an energy run: say so if the input was not one
     text, run_type_notes = align_run_type(source.text)
@@ -871,7 +901,9 @@ def build_cutoff_study(source, outdir: str | Path, *,
             side_files=side_files),
         "cutoff_run.sh": run_script(
             keyword="CUTOFF", values=step1, input_name=source.name,
-            output_name=_output_name(source)),
+            output_name=_output_name(source), cp2k_bin=cp2k_bin,
+            no_proc_to_use=no_proc_to_use,
+            no_proc_per_calc=no_proc_per_calc),
         "cutoff_analyse.sh": analyse_script(
             keyword="CUTOFF", values=step1, input_name=source.name,
             output_name=_output_name(source), fixed_name="REL_CUTOFF",
@@ -883,7 +915,9 @@ def build_cutoff_study(source, outdir: str | Path, *,
             side_files=side_files),
         "rel_cutoff_run.sh": run_script(
             keyword="REL_CUTOFF", values=step2, input_name=source.name,
-            output_name=_output_name(source)),
+            output_name=_output_name(source), cp2k_bin=cp2k_bin,
+            no_proc_to_use=no_proc_to_use,
+            no_proc_per_calc=no_proc_per_calc),
         "rel_cutoff_analyse.sh": analyse_script(
             keyword="REL_CUTOFF", values=step2, input_name=source.name,
             output_name=_output_name(source), fixed_name="CUTOFF",
@@ -938,4 +972,15 @@ def build_cutoff_study(source, outdir: str | Path, *,
             "cutoff_analyse.sh），把 cutoff_data.ssv 里定下来的值填进 "
             "rel_cutoff_inputs.sh / rel_cutoff_run.sh / rel_cutoff_analyse.sh 的 "
             f"cutoff= 那一行（现在是 {CHANGE_ME}，没改之前脚本会拒绝跑）。")
+    parallel = max(1, no_proc_to_use // no_proc_per_calc)
+    plan.notes.append(
+        f"并行：总核数 {no_proc_to_use}、每任务 {no_proc_per_calc}"
+        f"（mpirun -np {no_proc_per_calc}），同时最多跑 {parallel} 个参数点；"
+        f"程序 {cp2k_bin}（脚本开头 mpirun_bin / cp2k_bin / no_proc_per_calc / "
+        "no_proc_to_use 都能再改）。")
+    if no_proc_per_calc > no_proc_to_use:
+        plan.notes.append(
+            f"每任务核数（{no_proc_per_calc}）比总核数（{no_proc_to_use}）还大："
+            "同时只会跑 1 个参数点；要把 no_proc_to_use 调到至少和 "
+            "no_proc_per_calc 一样大才能并行。")
     return plan

@@ -5004,13 +5004,36 @@ def part3_cutoff_scripts(index=None) -> int:
            "第 2 步：两行 sed 对调——LT_cutoff 拿固定值、LT_rel_cutoff 拿循环值" 
            "（抄第E1 步那两行会把 CUTOFF 又扫一遍，REL_CUTOFF 列则永远不变）")
     run_sh = (out / "cutoff_run.sh").read_text(encoding="utf-8")
-    report("mpirun_bin=mpirun" in run_sh and "cp2k_bin=cp2k.popt" in run_sh
-           and "no_proc_to_use=16" in run_sh,
+    report("mpirun_bin=mpirun" in run_sh and "cp2k_bin=cp2k.psmp" in run_sh
+           and "no_proc_to_use=16" in run_sh and "no_proc_per_calc=2" in run_sh,
            "run 脚本把机器相关的三个变量放在开头（教程的做法）")
     report("--bind-to none" in run_sh and "wait" in run_sh,
            "run 脚本按教程用 mpirun + --bind-to none，并分批 wait")
     report('if [ -z "$mpirun_bin" ]' in run_sh,
            "mpirun_bin 置空就走串行（不必改循环）")
+    rel_run_sh = (out / "rel_cutoff_run.sh").read_text(encoding="utf-8")
+    report('OMPI_ALLOW_RUN_AS_ROOT' in run_sh
+           and 'OMPI_ALLOW_RUN_AS_ROOT_CONFIRM' in run_sh
+           and '$(id -u)' in run_sh
+           and 'OMPI_ALLOW_RUN_AS_ROOT' in rel_run_sh,
+           "root 跑 mpirun 时自动设 OMPI_ALLOW_RUN_AS_ROOT / ..._CONFIRM 放行"
+           "（cutoff_run.sh 与 rel_cutoff_run.sh 都有）")
+    cores_out = workdir / "cores"
+    cores_plan = cutoffkit.build_cutoff_study(
+        tutorial_input, cores_out, cp2k_bin="cp2k.ssmp", no_proc_to_use=32,
+        no_proc_per_calc=4)
+    cores_run = (cores_out / "cutoff_run.sh").read_text(encoding="utf-8")
+    report("cp2k_bin=cp2k.ssmp" in cores_run and "no_proc_to_use=32" in cores_run
+           and "no_proc_per_calc=4" in cores_run
+           and any("同时最多跑 8 个" in note for note in cores_plan.notes),
+           "总核数 / 每任务核数 / CP2K 可执行可设：脚本变量跟着变，"
+           "notes 说同时跑几个")
+    try:
+        cutoffkit.build_cutoff_study(tutorial_input, workdir / "bad_cores",
+                                     no_proc_to_use=0)
+        report(False, "总核数 0 没被拒绝")
+    except ValueError as exc:
+        report("正整数" in str(exc), f"总核数 0 被拒绝：{exc}")
     analyse = (out / "cutoff_analyse.sh").read_text(encoding="utf-8")
     report("plot_file=cutoff_data.ssv" in analyse
            and "NG on grid %d" in analyse
@@ -5598,7 +5621,7 @@ while [ $# -gt 0 ]; do
 done
 exec "$@"
 """)
-        write_text_lf(fakes / "cp2k.popt", """#!/bin/sh
+        write_text_lf(fakes / "cp2k.psmp", """#!/bin/sh
 input=""
 out=cp2k.out
 while [ $# -gt 0 ]; do
@@ -5622,7 +5645,7 @@ energy=$(awk '/^[ \\t]*CUTOFF[ \\t]+[0-9]/{printf "%.10f", -17.15 + 40/$2/1000}'
   echo ' PROGRAM ENDED AT 2026-09-13 22:00:00'
 } > "$out"
 """)
-        for name in ("mpirun", "cp2k.popt"):
+        for name in ("mpirun", "cp2k.psmp"):
             (fakes / name).chmod(0o755)
 
         env = {**os.environ, "PATH": f"{shell_path(fakes)}:"
@@ -5635,8 +5658,8 @@ energy=$(awk '/^[ \\t]*CUTOFF[ \\t]+[0-9]/{printf "%.10f", -17.15 + 40/$2/1000}'
             text = path.read_text(encoding="utf-8")
             text = text.replace("mpirun_bin=mpirun",
                                 f"mpirun_bin={shell_path(fakes / 'mpirun')}")
-            text = text.replace("cp2k_bin=cp2k.popt",
-                                f"cp2k_bin={shell_path(fakes / 'cp2k.popt')}")
+            text = text.replace("cp2k_bin=cp2k.psmp",
+                                f"cp2k_bin={shell_path(fakes / 'cp2k.psmp')}")
             write_text_lf(path, text)
         ran, _ = shell_retry([shell, "-c", "sh cutoff_run.sh"],
                              cwd=str(study), env=env)
@@ -5685,8 +5708,8 @@ energy=$(awk '/^[ \\t]*CUTOFF[ \\t]+[0-9]/{printf "%.10f", -17.15 + 40/$2/1000}'
             text = path.read_text(encoding="utf-8")
             text = text.replace("mpirun_bin=mpirun",
                                 f"mpirun_bin={shell_path(fakes / 'mpirun')}")
-            text = text.replace("cp2k_bin=cp2k.popt",
-                                f"cp2k_bin={shell_path(fakes / 'cp2k.popt')}")
+            text = text.replace("cp2k_bin=cp2k.psmp",
+                                f"cp2k_bin={shell_path(fakes / 'cp2k.psmp')}")
             write_text_lf(path, text)
         ok2, _ = shell_retry(
             [shell, "-c", "sh rel_cutoff_inputs.sh && sh rel_cutoff_run.sh && "
@@ -6156,6 +6179,11 @@ echo "# fake restart for $project" > "${project}-1_1000.restart"
                f"第二遍失败：{(other.stderr or '').strip()[-200:]}")
         # 段与段是严格串行的链条：脚本里没有 几个算例同时路 那种后台/等待
         driver_text = (small / "run_program.sh").read_text(encoding="utf-8")
+        report("OMPI_ALLOW_RUN_AS_ROOT" in driver_text
+               and "OMPI_ALLOW_RUN_AS_ROOT_CONFIRM" in driver_text
+               and "id -u" in driver_text,
+               "run_program.sh 是 root 时自动设 OMPI_ALLOW_RUN_AS_ROOT / "
+               "..._CONFIRM 放行 mpirun")
         report("串行" in driver_text and "不能并行" in driver_text
                and "wait" not in driver_text
                and not any(line.rstrip().endswith("&")
