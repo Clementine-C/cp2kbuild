@@ -819,6 +819,22 @@ def configured_workdir(settings: QSettings | None) -> Path | None:
     return path if path.is_dir() else None
 
 
+def cell_text(cell) -> str:
+    """``a,b,c`` (or ``a,b,c,alpha,beta,gamma``) of a Cell, full precision.
+
+    Used to show a structure file's own cell in the 「晶胞覆盖」 box: the numbers
+    are printed with Python's shortest round-trip repr, so parsing the text
+    back gives exactly the same cell (and therefore the same &CELL in the
+    generated input as before the box was filled).
+    """
+    a, b, c = cell.lengths()
+    alpha, beta, gamma = cell.angles()
+    values = [a, b, c]
+    if max(abs(alpha - 90.0), abs(beta - 90.0), abs(gamma - 90.0)) > 1e-6:
+        values += [alpha, beta, gamma]
+    return ",".join(repr(float(value)) for value in values)
+
+
 # --------------------------------------------------------------------------- #
 # following the preview: a control's output, located in the rendered input
 # --------------------------------------------------------------------------- #
@@ -2205,10 +2221,11 @@ class GenerateTab(QWidget):
             holder_layout.addWidget(self.w_replicas)
             holder_layout.addLayout(buttons)
             form_row(form, "replicas", "镜像文件", holder)
-            note = QLabel("按顺序给出 5 个以上镜像（反应物→产物）。NEB 需要晶胞，"
-                          "请在上面填「真空层」或「晶胞」；&SUBSYS 的 &COORD 由"
-                          "「结构」生成（没填结构时取第一个镜像），CP2K 的 NEB 也"
-                          "要先有它。总镜像数 > 镜像文件数时，"
+            note = QLabel("按顺序给出 5 个以上镜像（反应物→产物）。NEB 需要晶胞："
+                          "结构文件自带晶胞就行（晶胞会自动填进「晶胞覆盖」），或第一个"
+                          "镜像自带；都没有时才在「4. 体系」用「真空层」或「晶胞」填。"
+                          "&SUBSYS 的 &COORD 由「结构」生成（没填结构时取第一个镜像），"
+                          "CP2K 的 NEB 也要先有它。总镜像数 > 镜像文件数时，"
                           "CP2K 会把缺少的中间镜像用线性二分（相邻镜像取平均）"
                           "自动插值补上；IDPP 插值只在 CP2K trunk，2026.2 没有——"
                           "想在 2026.2 用 IDPP，就放两个端点然后点「IDPP 插值…」，"
@@ -5759,6 +5776,43 @@ class GenerateTab(QWidget):
         self.w_cell.setText(text)
         self._cell_from_file = text
 
+    def _adopt_structure_cell(self, path: str) -> str | None:
+        """Put the loaded structure's own cell into 「晶胞覆盖」.
+
+        The box is the &CELL override (``spec.cell`` replaces the structure's
+        cell).  It used to stay empty after loading a CIF/POSCAR - and a value
+        left over from the previous system silently overrode the new file's
+        cell, so the cell of the new structure looked "not read".  Now the
+        structure's cell is written into the box (same numbers, so the
+        generated &CELL is byte-identical):
+          * loading a different structure replaces the box with the new cell
+            and reports the old text (so the user sees what happened);
+          * reloading the same structure keeps a cell the user typed there
+            (that is a deliberate override, e.g. a volume scan);
+          * a structure without a cell drops the auto-filled value but keeps
+            a value the user typed.
+        Returns the replaced text when a different cell was there, else None.
+        """
+        structure = self.structure
+        previous = str(getattr(self, "_cell_auto_struct", "") or "")
+        typed = self.w_cell.text().strip()
+        same_structure = (str(getattr(self, "_cell_auto_struct_path", "") or "")
+                          == str(path))
+        if structure is None or structure.cell is None:
+            if previous and typed == previous and not same_structure:
+                self.w_cell.clear()
+            self._cell_auto_struct = None
+            self._cell_auto_struct_path = None
+            return None
+        text = cell_text(structure.cell)
+        if same_structure and typed and typed != previous:
+            return None                     # the user's own override, same structure
+        replaced = typed if typed and typed != text else None
+        self.w_cell.setText(text)
+        self._cell_auto_struct = text
+        self._cell_auto_struct_path = str(path)
+        return replaced
+
     def load_structure(self) -> None:
         path = self.structure_edit.text().strip()
         # a different system: the "last edited control" of the previous one is
@@ -5805,6 +5859,7 @@ class GenerateTab(QWidget):
             path = chosen
 
         structure = self.structure
+        replaced_cell = self._adopt_structure_cell(path)
         parts = [f"{structure.formula()} · {structure.n_atoms()} 个原子"]
         if structure.cell is not None:
             a, b, c = structure.cell.lengths()
@@ -5816,6 +5871,10 @@ class GenerateTab(QWidget):
         else:
             parts.append("无晶胞")
         parts.append(f"PERIODIC {structure.periodic or '未定'}")
+        if structure.cell is not None:
+            parts.append("晶胞已填进「晶胞覆盖」（要改就改那里）")
+        if replaced_cell:
+            parts.append(f"（原「晶胞覆盖」{replaced_cell} 已换成结构文件的晶胞）")
         if not self.w_vacuum.value() and structure.cell is None:
             parts.append("提示：孤立体系建议给一个真空层")
         # a restart file is a complete input, so this was read out of its

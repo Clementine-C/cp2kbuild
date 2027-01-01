@@ -2973,6 +2973,54 @@ def main() -> int:
     generate.load_from_path(WATER)
     pump(250)
 
+    # 真实反馈：「导入 CIF 后坐标有了，但晶胞参数没被读」——旧版本里「晶胞覆盖」
+    # 还留着上一个体系填的数（做 IDPP 时填过 11.256,...），它悄悄覆盖了新 CIF 的
+    # 晶胞，生成的 &CELL 就是旧的那个。现在：加载结构文件时把结构自己的晶胞填进
+    # 「晶胞覆盖」；换结构文件就按新文件的晶胞替换并说明；同一个结构重载时
+    # 保留用户手填的（EOS/体积扫描）。
+    cif_cell = cells / "cif_cell.cif"
+    cif_cell.write_text(
+        "data_test\n"
+        "_cell_length_a 22.104\n_cell_length_b 11.14\n_cell_length_c 18.9154\n"
+        "_cell_angle_alpha 90.0\n_cell_angle_beta 90.0\n_cell_angle_gamma 90.0\n"
+        "loop_\n  _atom_site_type_symbol\n  _atom_site_fract_x\n"
+        "  _atom_site_fract_y\n  _atom_site_fract_z\n"
+        "  Cu 0.5 0.5 0.5\n  O 0.25 0.25 0.25\n", encoding="utf-8")
+    reset_gui()
+    generate.load_from_path(str(cif_cell))
+    pump(400)
+    check(generate.w_cell.text() == "22.104,11.14,18.9154"
+          and "ABC [angstrom] 22.104 11.14 18.9154" in generate.text
+          and "晶胞已填进「晶胞覆盖」" in generate.structure_info.text(),
+          f"CIF 的晶胞自动填进「晶胞覆盖」并进 &CELL：{generate.w_cell.text()!r}")
+    generate.load_from_path(SILICON)
+    pump(400)
+    generate.w_cell.setText("11.256,22.104,24.115")
+    generate.load_from_path(str(cif_cell))
+    pump(400)
+    check(generate.w_cell.text() == "22.104,11.14,18.9154"
+          and "ABC [angstrom] 22.104 11.14 18.9154" in generate.text
+          and "原「晶胞覆盖」11.256,22.104,24.115 已换成结构文件的晶胞"
+          in generate.structure_info.text(),
+          "加载新结构：上一个体系留在「晶胞覆盖」里的数按新结构的晶胞替换并说明")
+    generate.w_cell.setText("20,20,20")
+    generate.load_from_path(str(cif_cell))
+    pump(400)
+    check(generate.w_cell.text() == "20,20,20"
+          and "ABC [angstrom] 20.0 20.0 20.0" in generate.text,
+          "同一个结构重新加载：用户手填的晶胞覆盖（体积扫描）保留")
+    generate.load_from_path(SILICON)
+    pump(400)
+    check(generate.w_cell.text() == "5.43,5.43,5.43"
+          and "原「晶胞覆盖」20,20,20 已换成结构文件的晶胞"
+          in generate.structure_info.text(),
+          "换成另一个有晶胞的结构：按它的晶胞替换并说明")
+    generate.load_from_path(WATER)
+    pump(400)
+    check(not generate.w_cell.text(),
+          "换成没有晶胞的结构：自动填进「晶胞覆盖」的晶胞被清掉")
+    reset_gui()
+
     # 真实反馈：「inp 里的 cell 为啥不能直接读进来」。两个原因都修了：
     #   1) 读参数原先根本不读 &SUBSYS/&CELL（也不列进「没读」清单）；
     #   2) 读不出结构的文件（力场输入没有 &COORD）连「读参数」按钮都是灰的。
