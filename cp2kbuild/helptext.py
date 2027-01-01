@@ -2833,6 +2833,14 @@ HELP: dict[str, Help] = {
         "串行跑 1 个。\n"
         "写进 `cutoff_run.sh` / `rel_cutoff_run.sh` 开头，生成后还能在脚本里再改；"
         "命令行 `--no-proc-per-calc`。"),
+    "scan_cp2k_bin": Help(
+        "生成脚本里 `cp2k_bin=` 用的 CP2K 可执行文件（默认 `cp2k.psmp`，"
+        "**不带路径**，靠 PATH 找）。\n"
+        "要指定完整路径就填在这里，比如 `/opt/cp2k-2026.2/install/bin/cp2k.psmp`；"
+        "不带路径的名字（`cp2k.psmp`）和完整路径都行。生成后也能在 "
+        "`cutoff_run.sh` / `rel_cutoff_run.sh` 开头直接改（值带引号写入，路径里有"
+        "空格也没事）。\n"
+        "命令行 `--cp2k-bin`。"),
     "scan_result": Help(
         "生成结果：写了哪些文件、要复制哪些文件，以及**工具自己做的判断**——\n"
         "• 输入里有没有可替换的 `CUTOFF`/`REL_CUTOFF`（没有会点名）；\n"

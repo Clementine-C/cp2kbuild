@@ -2,7 +2,7 @@
 
 鼠标悬浮在界面上任意「?」上就会显示下面这些内容；带手册链接的「?」还可以点击直接打开对应的手册页。
 
-共 233 条。
+共 234 条。
 
 ## 结构
 
@@ -2741,6 +2741,14 @@ REL_CUTOFF 决定每个高斯函数被放到哪一档网格上：太小，函数
 每个参数点用多少核 = 脚本开头的 `no_proc_per_calc`（默认 2），写成 `mpirun -np N cp2k.psmp …`。
 总核数 ÷ 每任务核数 = 同时跑几个参数点；每任务核数比总核数还大时只会串行跑 1 个。
 写进 `cutoff_run.sh` / `rel_cutoff_run.sh` 开头，生成后还能在脚本里再改；命令行 `--no-proc-per-calc`。
+
+## scan_cp2k_bin
+
+*标识*：`scan_cp2k_bin`
+
+生成脚本里 `cp2k_bin=` 用的 CP2K 可执行文件（默认 `cp2k.psmp`，**不带路径**，靠 PATH 找）。
+要指定完整路径就填在这里，比如 `/opt/cp2k-2026.2/install/bin/cp2k.psmp`；不带路径的名字（`cp2k.psmp`）和完整路径都行。生成后也能在 `cutoff_run.sh` / `rel_cutoff_run.sh` 开头直接改（值带引号写入，路径里有空格也没事）。
+命令行 `--cp2k-bin`。
 
 ## scan_result
 

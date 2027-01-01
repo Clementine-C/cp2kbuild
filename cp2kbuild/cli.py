@@ -18,7 +18,7 @@ from .manualdb import load_db
 from .model import Section, render_document
 from .parser import read_input
 from .paths import is_frozen, read_template_text, write_template_text, write_text_lf
-from .cutoffkit import (DEFAULT_CUTOFFS, DEFAULT_FIXED_REL_CUTOFF,
+from .cutoffkit import (DEFAULT_CP2K_BIN, DEFAULT_CUTOFFS, DEFAULT_FIXED_REL_CUTOFF,
                         DEFAULT_REL_CUTOFFS, build_cutoff_study)
 from .recipes import RUN_TYPE_OF as RUN_TYPES
 from .recipes import (MM_ROUTES, PLUS_U_METHODS, TASKS, BuildResult,
@@ -208,10 +208,12 @@ def build_parser() -> argparse.ArgumentParser:
                            "IGNORE_CONVERGENCE_FAILURE + OUTER_SCF MAX_SCF 0 + "
                            "SCF_GUESS ATOMIC). Without this the template runs one "
                            "SCF step per parameter point, as cp2k.org's scripts do")
-    scan.add_argument("--cp2k-bin", default="cp2k.psmp", metavar="EXE",
+    scan.add_argument("--cp2k-bin", default=DEFAULT_CP2K_BIN, metavar="EXE",
                       help="CP2K executable for the run scripts' cp2k_bin= "
-                           "(default cp2k.psmp; the tutorial's scripts use "
-                           "cp2k.popt)")
+                           "(default cp2k.psmp, bare name: looked up on PATH; pass "
+                           "a full path like /opt/cp2k-2026.2/install/bin/"
+                           "cp2k.psmp if it is not on PATH; the tutorial's scripts "
+                           "use cp2k.popt)")
     scan.add_argument("--no-proc-to-use", type=int, default=16, metavar="N",
                       help="total cores for the whole scan (script variable "
                            "no_proc_to_use, default 16).  no_proc_to_use // "

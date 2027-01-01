@@ -52,7 +52,7 @@ from .model import render_document
 from .parser import read_input
 from .paths import write_text_lf
 from .couplings import applicability, poisson_solver_warning
-from .cutoffkit import (DEFAULT_CUTOFFS, DEFAULT_FIXED_REL_CUTOFF,
+from .cutoffkit import (DEFAULT_CP2K_BIN, DEFAULT_CUTOFFS, DEFAULT_FIXED_REL_CUTOFF,
                         DEFAULT_REL_CUTOFFS)
 from .recipes import (COORD_SUFFIX_FORMAT, EXT_RESTART_TAKES, MM_ROUTES, TASKS,
                       BuildResult,
@@ -10036,6 +10036,8 @@ class ScanTab(QWidget):
         stored = str(self.settings.value("scan_outdir", "") or "").strip()
         # default export path = the working directory (文件 → 设置工作目录) or cwd
         self.w_scan_outdir.setText(stored or self._default_outdir())
+        stored_bin = str(self.settings.value("scan_cp2k_bin", "") or "").strip()
+        self.w_scan_cp2k_bin.setText(stored_bin or DEFAULT_CP2K_BIN)
         for key, widget, fallback in (
                 ("scan_total_cores", self.w_scan_total_cores, 16),
                 ("scan_cores_per_calc", self.w_scan_cores_per_calc, 2)):
@@ -10149,6 +10151,17 @@ class ScanTab(QWidget):
         row.addWidget(self.w_scan_outdir, 1)
         row.addWidget(browse)
         layout.addLayout(row)
+
+        program_row = QHBoxLayout()
+        program_row.addWidget(QLabel("CP2K 程序"))
+        program_row.addWidget(HelpBadge(HELP["scan_cp2k_bin"]))
+        self.w_scan_cp2k_bin = QLineEdit()
+        self.w_scan_cp2k_bin.setPlaceholderText(
+            f"默认 {DEFAULT_CP2K_BIN}（不带路径，靠 PATH）；"
+            "可填完整路径，如 /opt/cp2k-2026.2/install/bin/cp2k.psmp")
+        self.w_scan_cp2k_bin.setText(DEFAULT_CP2K_BIN)
+        program_row.addWidget(self.w_scan_cp2k_bin, 1)
+        layout.addLayout(program_row)
 
         cores_row = QHBoxLayout()
         cores_row.addWidget(QLabel("总核数"))
@@ -10283,6 +10296,8 @@ class ScanTab(QWidget):
                 fixed_rel_cutoff=self.w_rel_cutoff.value(),
                 fixed_cutoff=float(fixed) if fixed else None,
                 grid_protocol=not self.w_keep_template.isChecked(),
+                cp2k_bin=(self.w_scan_cp2k_bin.text().strip()
+                          or DEFAULT_CP2K_BIN),
                 no_proc_to_use=self.w_scan_total_cores.value(),
                 no_proc_per_calc=self.w_scan_cores_per_calc.value())
         except (ValueError, OSError) as exc:
@@ -10505,6 +10520,8 @@ class MainWindow(QMainWindow):
                                self.scan_tab.w_scan_total_cores.value())
         self.settings.setValue("scan_cores_per_calc",
                                self.scan_tab.w_scan_cores_per_calc.value())
+        self.settings.setValue("scan_cp2k_bin",
+                               self.scan_tab.w_scan_cp2k_bin.text())
         generate = self.generate
         if hasattr(generate, "w_program_outdir"):
             # the machine's launch settings are worth remembering: they are the

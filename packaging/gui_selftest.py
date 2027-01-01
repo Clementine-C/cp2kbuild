@@ -4371,6 +4371,17 @@ def main() -> int:
     scan = window.scan_tab
     # no modal dialogs in a headless run: failures are recorded and shown instead
     scan.silent = True
+    # the scan's remembered settings belong to the user (cores, program path,
+    # output directory): test the defaults, then put the user's values back
+    scan_saved = {key: window.settings.value(key, None)
+                  for key in ("scan_total_cores", "scan_cores_per_calc",
+                              "scan_cp2k_bin", "scan_outdir")}
+    for key in scan_saved:
+        window.settings.remove(key)
+    scan.w_scan_total_cores.setValue(16)
+    scan.w_scan_cores_per_calc.setValue(2)
+    scan.w_scan_cp2k_bin.setText("cp2k.psmp")
+    scan.w_scan_outdir.setText(scan._default_outdir())
     work = Path(tempfile.mkdtemp(prefix="gui_cutoff_"))
     # ``side_files`` copies every ``*.inc`` sitting next to the input, so the
     # fixtures that must not see each other get their own directory
@@ -4428,6 +4439,8 @@ def main() -> int:
     check(scan.w_scan_total_cores.value() == 16
           and scan.w_scan_cores_per_calc.value() == 2,
           "扫描默认总核数 16 / 每任务核数 2")
+    check(scan.w_scan_cp2k_bin.text() == "cp2k.psmp",
+          f"扫描页 CP2K 程序默认 cp2k.psmp（不带路径）：{scan.w_scan_cp2k_bin.text()}")
     check(bool(scan.w_scan_outdir.text().strip()),
           f"输出目录默认已填（工作目录或当前目录）：{scan.w_scan_outdir.text()}")
 
@@ -4466,25 +4479,31 @@ def main() -> int:
              "--fixed-cutoff", "100"])
     compare_tree("带占位符的输入", work / "gui_a", work / "cli_a")
     gui_run = (work / "gui_a" / "cutoff_run.sh").read_text(encoding="utf-8")
-    check("cp2k_bin=cp2k.psmp" in gui_run and "no_proc_to_use=16" in gui_run
+    check('cp2k_bin="cp2k.psmp"' in gui_run
+          and "no_proc_to_use=16" in gui_run
           and "no_proc_per_calc=2" in gui_run
           and "OMPI_ALLOW_RUN_AS_ROOT" in gui_run,
-          "run 脚本默认写 cp2k.psmp / 总核数 16 / 每任务 2，并带 root 放行变量")
-    # 总核数 / 每任务核数控件 → 脚本变量，和 CLI 同名开关一致
+          "run 脚本默认写 cp2k.psmp（不带路径）/ 总核数 16 / 每任务 2，"
+          "并带 root 放行变量")
+    # 总核数 / 每任务核数 / CP2K 程序路径 → 脚本变量，和 CLI 同名开关一致
     scan.w_scan_total_cores.setValue(32)
     scan.w_scan_cores_per_calc.setValue(4)
+    scan.w_scan_cp2k_bin.setText("/opt/cp2k-2026.2/install/bin/cp2k.psmp")
     scan.w_scan_outdir.setText(str(work / "gui_cores"))
-    check(scan.run_scan() == 0, "改总核数/每任务核数后也能生成")
+    check(scan.run_scan() == 0, "改总核数/每任务核数/程序路径后也能生成")
     cores_run = (work / "gui_cores" / "cutoff_run.sh").read_text(encoding="utf-8")
-    check("no_proc_to_use=32" in cores_run and "no_proc_per_calc=4" in cores_run,
-          "总核数 32 / 每任务 4 写进 run 脚本")
+    check("no_proc_to_use=32" in cores_run and "no_proc_per_calc=4" in cores_run
+          and 'cp2k_bin="/opt/cp2k-2026.2/install/bin/cp2k.psmp"' in cores_run,
+          "总核数 32 / 每任务 4 / 程序完整路径写进 run 脚本")
     run_cli(["scan", "--input", str(tutorial), "--outdir", str(work / "cli_cores"),
              "--cutoffs", "50,100", "--rel-cutoffs", "10,20",
              "--fixed-cutoff", "100", "--no-proc-to-use", "32",
-             "--no-proc-per-calc", "4"])
+             "--no-proc-per-calc", "4",
+             "--cp2k-bin", "/opt/cp2k-2026.2/install/bin/cp2k.psmp"])
     compare_tree("总核数/每任务核数", work / "gui_cores", work / "cli_cores")
     scan.w_scan_total_cores.setValue(16)
     scan.w_scan_cores_per_calc.setValue(2)
+    scan.w_scan_cp2k_bin.setText("cp2k.psmp")
 
     # ---- B. a literal input: the tab plants the placeholders ---------------- #
     # and its RUN_TYPE is forced to ENERGY - a grid scan compares total energies,
@@ -4646,6 +4665,25 @@ def main() -> int:
           f"命令行只剩 scan（已无 converge）：{sorted(choices)}")
 
     shutil.rmtree(work, ignore_errors=True)
+
+    # put the user's remembered scan settings back (the window's closeEvent
+    # writes the widgets back into QSettings, so restore the widgets too)
+    for key, value in scan_saved.items():
+        if value is None:
+            window.settings.remove(key)
+        else:
+            window.settings.setValue(key, value)
+    try:
+        scan.w_scan_total_cores.setValue(
+            int(float(scan_saved.get("scan_total_cores") or 16)))
+        scan.w_scan_cores_per_calc.setValue(
+            int(float(scan_saved.get("scan_cores_per_calc") or 2)))
+    except (TypeError, ValueError):
+        pass
+    scan.w_scan_cp2k_bin.setText(
+        str(scan_saved.get("scan_cp2k_bin") or "cp2k.psmp"))
+    scan.w_scan_outdir.setText(
+        str(scan_saved.get("scan_outdir") or scan._default_outdir()))
 
     # ------------------------------------------------------------------ #
     # 温度程序：表里的段 → 和 `ramp --program` 逐字节一致

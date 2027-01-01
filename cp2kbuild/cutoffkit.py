@@ -51,6 +51,12 @@ DEFAULT_REL_CUTOFFS = (10, 20, 30, 40, 50, 60, 70, 80, 90, 100)
 #: "We start by setting REL_CUTOFF to a relatively high number" - 60 Ry.
 DEFAULT_FIXED_REL_CUTOFF = 60.0
 
+#: the CP2K executable written into the scan scripts: bare name by default (it
+#: is looked up on PATH, as the tutorial's scripts assume); a full path can be
+#: set through ``cp2k_bin`` / --cp2k-bin, e.g.
+#: ``/opt/cp2k-2026.2/install/bin/cp2k.psmp``
+DEFAULT_CP2K_BIN = "cp2k.psmp"
+
 PLACEHOLDER_CUTOFF = "LT_cutoff"
 PLACEHOLDER_REL_CUTOFF = "LT_rel_cutoff"
 
@@ -670,7 +676,7 @@ def inputs_script(*, keyword: str, values, fixed_name: str, fixed_value,
 
 
 def run_script(*, keyword: str, values, input_name: str, output_name: str,
-               cp2k_bin: str = "cp2k.psmp", no_proc_to_use: int = 16,
+               cp2k_bin: str = DEFAULT_CP2K_BIN, no_proc_to_use: int = 16,
                no_proc_per_calc: int = 2) -> str:
     """``cutoff_run.sh`` / ``rel_cutoff_run.sh``: run the jobs."""
     var = keyword.lower() + "s"
@@ -682,7 +688,7 @@ def run_script(*, keyword: str, values, input_name: str, output_name: str,
     lines += [
         "",
         "mpirun_bin=mpirun",
-        f"cp2k_bin={cp2k_bin}",
+        f'cp2k_bin="{cp2k_bin}"',
         f"no_proc_per_calc={int(no_proc_per_calc)}",
         f"no_proc_to_use={int(no_proc_to_use)}",
         "",
@@ -710,11 +716,11 @@ def run_script(*, keyword: str, values, input_name: str, output_name: str,
         "    cd $work_dir",
         '    [ -f $output_file ] && rm $output_file',
         '    if [ -z "$mpirun_bin" ] ; then',
-        '        $cp2k_bin -o $output_file $input_file &',
+        '        "$cp2k_bin" -o $output_file $input_file &',
         "    else",
         "        # --bind-to none：官方脚本用它避免从同一个进程启动的算例抢同一批核",
         "        $mpirun_bin -np $no_proc_per_calc --bind-to none "
-        "$cp2k_bin -o $output_file $input_file &",
+        '"$cp2k_bin" -o $output_file $input_file &',
         "    fi",
         "    cd ..",
         "    if [ $((counter % max_parallel_calcs)) -eq 0 ] ; then wait ; fi",
@@ -809,7 +815,7 @@ def build_cutoff_study(source, outdir: str | Path, *,
                        fixed_rel_cutoff: float = DEFAULT_FIXED_REL_CUTOFF,
                        fixed_cutoff: float | None = None,
                        grid_protocol: bool = True,
-                       cp2k_bin: str = "cp2k.psmp",
+                       cp2k_bin: str = DEFAULT_CP2K_BIN,
                        no_proc_to_use: int = 16,
                        no_proc_per_calc: int = 2) -> CutoffPlan:
     """Write ``template.inp`` + the six scripts into ``outdir``.
